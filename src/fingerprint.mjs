@@ -166,12 +166,7 @@ function inferExpectedBankFamily(modelName) {
   const s = String(modelName || '').trim().toLowerCase();
   if (!s) return null;
   if (/(?:^|\/)(?:claude|anthropic\/claude)|(?:^|[-_/])(?:opus|sonnet|haiku|fable)[-_.]?\d/i.test(s)) return 'claude';
-  if (/(?:^|\/)(?:gpt|o1|o3|o4|chatgpt|codex)/i.test(s)) return 'openai';
-  if (/gemini/i.test(s)) return 'gemini';
-  if (/deepseek/i.test(s)) return 'deepseek';
-  if (/qwen/i.test(s)) return 'qwen';
-  if (/kimi|moonshot/i.test(s)) return 'kimi';
-  if (/\bglm\b|glm-/i.test(s)) return 'glm';
+  if (/(?:^|\/)(?:gpt|o1|o3|o4|chatgpt|codex)/i.test(s)) return 'gpt';
   return null;
 }
 

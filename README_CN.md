@@ -25,7 +25,7 @@
 
 ## 四大检测模块
 
-1. **1–355 数字分布指纹归因（`fingerprint`）**：连续采样 3 轮约 300 个 1..355 自由整数序列，使用 Hellinger + Ordered-block 干扰投影算法比对内置多家族参考库（GPT / Claude / Gemini / DeepSeek / Qwen / Kimi / GLM），识别跨家族或同家族掉包。
+1. **1–355 数字分布指纹归因（`fingerprint`）**：连续采样 3 轮约 300 个 1..355 自由整数序列，使用 Hellinger + Ordered-block 干扰投影算法比对内置 18 款 GPT / Claude 参考库（如需完整 7 大家族 31 模型参考库，可直接使用在线版 [aiapipk.com/detect/](https://www.aiapipk.com/detect/)），识别跨家族或同家族掉包。
 2. **双轮真缓存命中实测（`cache`）**：发送两轮完全一致的 2.5K+ Token TypeScript 代码前缀（Anthropic 协议自动携带 `cache_control: ephemeral`），验证真实 `cache_read_input_tokens` / `cached_tokens` 命中率与第二轮 TTFT 降幅。
 3. **动态防背题逻辑推理（`logic`）**：实时随机生成双形态抽屉原理参数题，精准区分“最优策略解”与弱模型最容易掉入的“跳步陷阱解”。
 4. **流式速度、元数据与指令防篡改（`stream`）**：实测真实 SSE TTFT 与 TPS，排查假流式整块吐出、`/v1/responses` 指令/Tools 回显篡改，以及输出 Token 明显虚报。

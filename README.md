@@ -32,7 +32,7 @@ When running Coding Agents (Claude Code, Codex CLI, Cursor, Cline) or production
 
 | Check | Flag | What It Verifies |
 | :--- | :--- | :--- |
-| **1–355 Numerical Fingerprinting** | `fingerprint` | Samples 3 rounds of ~300 unconstrained integers (1..355) and runs Hellinger + Ordered-block nuisance-projected attribution against the bundled multi-family reference bank (GPT, Claude, Gemini, DeepSeek, Qwen, Kimi, GLM). |
+| **1–355 Numerical Fingerprinting** | `fingerprint` | Samples 3 rounds of ~300 unconstrained integers (1..355) and runs Hellinger + Ordered-block nuisance-projected attribution against the bundled 18-model GPT & Claude reference bank (full 7-family 31-model live bank available online at [aiapipk.com/detect/](https://www.aiapipk.com/detect/)). |
 | **Two-Round Real Prompt Caching** | `cache` | Sends an identical deterministic 2.5K+ token codebase prefix twice (with `cache_control: ephemeral` on Anthropic `/v1/messages`) and verifies real `cached_tokens` / `cache_read_input_tokens` hit rate and Round-2 TTFT drop. |
 | **Anti-Downgrade Dynamic Logic Puzzle** | `logic` | Generates randomized two-shape pigeonhole problems (anti-memorization) with an exact optimal answer vs. a classic skip-step trap answer that weaker/downgraded models frequently fall into. |
 | **Streaming, Metadata & Tamper Audit** | `stream` | Measures real SSE TTFT & TPS, detects fake-streaming bursts, inspects `response.model` / ID metadata, diffs `/v1/responses` echoed `instructions` & `tools` for hidden injections, and flags gross output token billing inflation. |
