@@ -152,10 +152,14 @@ export async function callLlm({
   temperature,
   enableAnthropicCacheControl = false,
   tools,
+  extraHeaders,
   timeoutMs = 90000,
 }) {
   const url = buildEndpointUrl(baseUrl, protocol);
-  const headers = buildHeaders(apiKey, protocol);
+  const headers = {
+    ...buildHeaders(apiKey, protocol),
+    ...(extraHeaders && typeof extraHeaders === 'object' ? extraHeaders : {}),
+  };
   const payload = buildPayload({
     protocol,
     model,

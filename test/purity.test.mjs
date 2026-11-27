@@ -13,6 +13,8 @@ import {
 } from '../src/fingerprint.mjs';
 import {
   buildCodebasePrefix,
+  buildMinimalProbeTool,
+  classifyInjectionProbe,
   solveTwoShapePigeonhole,
   buildDynamicPuzzle,
   gradeDynamicPuzzle,
@@ -95,9 +97,89 @@ test('codebase prefix length and token upper bound estimator', () => {
   assert.ok(est > 300 && est < 800);
 });
 
+test('A/B/C single-char prompt-injection classifier covers clean, conditional, heavy, and tamper cases', () => {
+  // Clean OpenAI direct baseline
+  const cleanOpenAI = classifyInjectionProbe({
+    protocol: 'openai-chat',
+    bareInputTokens: 9,
+    agentInputTokens: 16,
+    toolInputTokens: 52,
+  });
+  assert.equal(cleanOpenAI.status, 'pass');
+  assert.equal(cleanOpenAI.tier, 'zero');
+
+  // Clean Anthropic direct baseline (must tolerate Anthropic's native ~340-token tool-use preamble)
+  const cleanAnthropic = classifyInjectionProbe({
+    protocol: 'anthropic',
+    bareInputTokens: 10,
+    agentInputTokens: 17,
+    toolInputTokens: 365,
+  });
+  assert.equal(cleanAnthropic.status, 'pass');
+  assert.equal(cleanAnthropic.tier, 'zero');
+
+  // Conditional UA/system injection: clean on bare curl, jumps sharply on agent UA + tiny system
+  const conditional = classifyInjectionProbe({
+    protocol: 'anthropic',
+    bareInputTokens: 10,
+    agentInputTokens: 1420,
+    toolInputTokens: 1760,
+  });
+  assert.equal(conditional.status, 'fail');
+  assert.equal(conditional.tier, 'conditional_injection');
+  assert.equal(conditional.deltaAgent, 1410);
+
+  // Conditional tool-triggered injection
+  const toolInject = classifyInjectionProbe({
+    protocol: 'openai-chat',
+    bareInputTokens: 9,
+    agentInputTokens: 17,
+    toolInputTokens: 890,
+  });
+  assert.equal(toolInject.status, 'fail');
+  assert.equal(toolInject.tier, 'conditional_tool_injection');
+
+  // Global heavy injection (even bare "a" is inflated)
+  const heavy = classifyInjectionProbe({
+    protocol: 'openai-chat',
+    bareInputTokens: 640,
+    agentInputTokens: 652,
+    toolInputTokens: 690,
+  });
+  assert.equal(heavy.status, 'fail');
+  assert.equal(heavy.tier, 'heavy_injection');
+
+  // Micro injection warning
+  const micro = classifyInjectionProbe({
+    protocol: 'openai-chat',
+    bareInputTokens: 12,
+    agentInputTokens: 110,
+    toolInputTokens: 150,
+  });
+  assert.equal(micro.status, 'warn');
+  assert.equal(micro.tier, 'micro_injection');
+
+  // Spoofed usage tokens still caught if /v1/responses echo tamper flags exist
+  const spoofed = classifyInjectionProbe({
+    protocol: 'openai-responses',
+    bareInputTokens: 9,
+    agentInputTokens: 15,
+    toolInputTokens: 45,
+    tamperFlags: ['instructions_injected'],
+  });
+  assert.equal(spoofed.status, 'fail');
+  assert.equal(spoofed.tier, 'tamper_detected');
+
+  // Protocol-specific minimal tool shapes
+  assert.equal(buildMinimalProbeTool('anthropic')[0].name, 'ping_health');
+  assert.equal(buildMinimalProbeTool('openai-responses')[0].name, 'ping_health');
+  assert.equal(buildMinimalProbeTool('openai-chat')[0].function.name, 'ping_health');
+});
+
 test('CLI --help and --list-models execute cleanly', () => {
   const helpOut = execFileSync(process.execPath, [CLI_PATH, '--help'], { encoding: 'utf-8' });
   assert.ok(helpOut.includes('https://www.aiapipk.com/detect/'));
+  assert.ok(helpOut.includes('inject,stream,cache,logic,fingerprint'));
 
   const listOut = execFileSync(process.execPath, [CLI_PATH, '--list-models'], { encoding: 'utf-8' });
   assert.ok(listOut.includes('Bundled 1-355 Fingerprint Reference Bank'));

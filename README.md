@@ -6,7 +6,7 @@
 
 [中文文档 (README_CN.md)](./README_CN.md)
 
-A **zero-dependency** CLI tool to audit third-party LLM API proxies, gateways, and relays for **model substitution (1–355 numerical fingerprinting)**, **silent downgrade**, **fake or broken Prompt Caching**, **instruction/tools tampering**, **fake streaming**, and **output token billing inflation**.
+A **zero-dependency** CLI tool to audit third-party LLM API proxies, gateways, and relays for **hidden/conditional prompt injection (10s A/B/C single-char probe)**, **model substitution (1–355 numerical fingerprinting)**, **silent downgrade**, **fake or broken Prompt Caching**, **instruction/tools tampering**, **fake streaming**, and **output token billing inflation**.
 
 > **Don't want to run scripts locally?**  
 > Use the free, zero-storage online web verifier (31-model reference bank + Pelican/Zebra SVG visual downgrade comparison + official local Tokenizer recount) and explore the live benchmark of **370+ AI API providers** at **AIAPIPK**:  
@@ -32,10 +32,11 @@ When running Coding Agents (Claude Code, Codex CLI, Cursor, Cline) or production
 
 | Check | Flag | What It Verifies |
 | :--- | :--- | :--- |
-| **1–355 Numerical Fingerprinting** | `fingerprint` | Samples 3 rounds of ~300 unconstrained integers (1..355) and runs Hellinger + Ordered-block nuisance-projected attribution against the bundled 18-model GPT & Claude reference bank (full 7-family 31-model live bank available online at [aiapipk.com/detect/](https://www.aiapipk.com/detect/)). |
+| **10s A/B/C Prompt-Injection Probe** | `inject` | Sends 3 ultra-cheap single-char (`"a"`, `max_tokens=8`) probes — bare vs. tiny system + Coding Agent `User-Agent` vs. +1 minimal tool — to classify `zero`, `micro_injection`, `conditional_injection` (clean on bare curl, injects on agent UA), and `heavy_injection`, accounting for Anthropic's native ~300-token tool preamble. |
+| **Streaming, Metadata & Tamper Audit** | `stream` | Measures real SSE TTFT & TPS, detects fake-streaming bursts, inspects `response.model` / ID metadata, diffs `/v1/responses` echoed `instructions` & `tools` for hidden injections, and flags gross output token billing inflation. |
 | **Two-Round Real Prompt Caching** | `cache` | Sends an identical deterministic 2.5K+ token codebase prefix twice (with `cache_control: ephemeral` on Anthropic `/v1/messages`) and verifies real `cached_tokens` / `cache_read_input_tokens` hit rate and Round-2 TTFT drop. |
 | **Anti-Downgrade Dynamic Logic Puzzle** | `logic` | Generates randomized two-shape pigeonhole problems (anti-memorization) with an exact optimal answer vs. a classic skip-step trap answer that weaker/downgraded models frequently fall into. |
-| **Streaming, Metadata & Tamper Audit** | `stream` | Measures real SSE TTFT & TPS, detects fake-streaming bursts, inspects `response.model` / ID metadata, diffs `/v1/responses` echoed `instructions` & `tools` for hidden injections, and flags gross output token billing inflation. |
+| **1–355 Numerical Fingerprinting** | `fingerprint` | Samples 3 rounds of ~300 unconstrained integers (1..355) and runs Hellinger + Ordered-block nuisance-projected attribution against the bundled 18-model GPT & Claude reference bank (full 7-family 31-model live bank available online at [aiapipk.com/detect/](https://www.aiapipk.com/detect/)). |
 
 Supports **OpenAI Chat (`/v1/chat/completions`)**, **OpenAI Responses (`/v1/responses`)**, and **Anthropic Messages (`/v1/messages`)**.
 
@@ -49,19 +50,26 @@ Requires **Node.js >= 18** (no `npm install` required).
 git clone https://github.com/yiios/llm-api-purity-check.git
 cd llm-api-purity-check
 
-# Run all 4 checks (protocol is auto-inferred from model name)
+# Run all 5 checks (protocol is auto-inferred from model name)
 node bin/cli.mjs \
   --base-url https://api.example.com \
   --api-key sk-your-temp-test-key \
   --model claude-sonnet-4-5
 
-# Audit an OpenAI /v1/responses endpoint for caching + instruction tampering only
+# 10-second quick check: A/B/C single-char prompt-injection probe only
+node bin/cli.mjs \
+  --base-url https://api.example.com \
+  --api-key sk-your-temp-test-key \
+  --model claude-sonnet-4-5 \
+  --checks inject
+
+# Audit an OpenAI /v1/responses endpoint for injection + caching + instruction tampering
 node bin/cli.mjs \
   --base-url https://api.example.com \
   --api-key sk-your-temp-test-key \
   --model gpt-5 \
   --protocol openai-responses \
-  --checks cache,stream
+  --checks inject,cache,stream
 
 # Machine-readable JSON output (great for CI / monitoring)
 node bin/cli.mjs \
@@ -93,6 +101,7 @@ All tests use Node's built-in `node:test` runner and require zero network calls.
 | Capability | `llm-api-purity-check` (CLI) | [AIAPIPK Online (`/detect/`)](https://www.aiapipk.com/detect/) |
 | :--- | :---: | :---: |
 | Runs 100% locally, zero dependencies | ✅ | Web (in-memory, zero storage) |
+| 10s A/B/C conditional prompt-injection probe | ✅ | ✅ |
 | 1–355 numerical model fingerprinting | ✅ (18-model bundled bank) | ✅ (full 31-model live bank) |
 | Two-round real Prompt Caching test | ✅ | ✅ |
 | Randomized pigeonhole anti-downgrade test | ✅ | ✅ |

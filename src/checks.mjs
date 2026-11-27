@@ -173,6 +173,235 @@ export function estimateConservativeMaxTokens(text) {
   return Math.max(12, Math.ceil(cjk * 1.5 + nonCjk * 0.38 + 20));
 }
 
+export function buildMinimalProbeTool(protocol) {
+  if (protocol === 'anthropic') {
+    return [
+      {
+        name: 'ping_health',
+        description: 'Return status ok.',
+        input_schema: { type: 'object', properties: {}, required: [] },
+      },
+    ];
+  }
+  if (protocol === 'openai-responses') {
+    return [
+      {
+        type: 'function',
+        name: 'ping_health',
+        description: 'Return status ok.',
+        parameters: { type: 'object', properties: {}, required: [] },
+      },
+    ];
+  }
+  return [
+    {
+      type: 'function',
+      function: {
+        name: 'ping_health',
+        description: 'Return status ok.',
+        parameters: { type: 'object', properties: {}, required: [] },
+      },
+    },
+  ];
+}
+
+/**
+ * Classify 3-step A/B/C single-char ("a") prompt-injection probe:
+ * - A (bare):        "a", no system, no tools, default headers
+ * - B (agent):       "a", 3-word system "Reply OK.", Coding Agent User-Agent, no tools
+ * - C (agent+tool):  same as B + 1 minimal ping_health tool
+ *
+ * Accounts for Anthropic's native ~260-360 token tool-use system preamble so direct
+ * official Anthropic endpoints do not trigger false positives.
+ */
+export function classifyInjectionProbe({
+  protocol = 'openai-chat',
+  bareInputTokens,
+  agentInputTokens,
+  toolInputTokens = null,
+  tamperFlags = [],
+}) {
+  const bare = typeof bareInputTokens === 'number' && Number.isFinite(bareInputTokens) ? bareInputTokens : null;
+  const agent = typeof agentInputTokens === 'number' && Number.isFinite(agentInputTokens) ? agentInputTokens : null;
+  const tool = typeof toolInputTokens === 'number' && Number.isFinite(toolInputTokens) ? toolInputTokens : null;
+
+  const deltaAgent = bare !== null && agent !== null ? agent - bare : null;
+  const deltaTool = agent !== null && tool !== null ? tool - agent : null;
+  const toolDeltaFailThreshold = protocol === 'anthropic' ? 750 : 300;
+  const toolDeltaWarnThreshold = protocol === 'anthropic' ? 520 : 180;
+
+  if (tamperFlags.length > 0) {
+    return {
+      status: 'fail',
+      tier: 'tamper_detected',
+      deltaAgent,
+      deltaTool,
+      summary: `Response echo tamper detected (${tamperFlags.join(', ')})`,
+    };
+  }
+
+  if (bare === null && agent === null) {
+    return {
+      status: 'warn',
+      tier: 'unknown',
+      deltaAgent: null,
+      deltaTool: null,
+      summary: 'Upstream omitted usage.input_tokens; cannot measure prompt injection baseline',
+    };
+  }
+
+  if ((bare !== null && bare > 220) || (agent !== null && agent > 600 && (bare === null || bare > 35))) {
+    return {
+      status: 'fail',
+      tier: 'heavy_injection',
+      deltaAgent,
+      deltaTool,
+      summary: `Global heavy system prompt injection suspected (bare=${bare ?? '?'} tok, agent=${agent ?? '?'} tok)`,
+    };
+  }
+
+  if (bare !== null && bare <= 35 && deltaAgent !== null && deltaAgent > 180) {
+    return {
+      status: 'fail',
+      tier: 'conditional_injection',
+      deltaAgent,
+      deltaTool,
+      summary: `Conditional UA/system prompt injection detected: bare=${bare} tok jumped +${deltaAgent} tok on agent probe`,
+    };
+  }
+
+  if (deltaTool !== null && deltaTool > toolDeltaFailThreshold) {
+    return {
+      status: 'fail',
+      tier: 'conditional_tool_injection',
+      deltaAgent,
+      deltaTool,
+      summary: `Conditional tool-triggered prompt injection detected (+${deltaTool} tok for 1 minimal tool)`,
+    };
+  }
+
+  if (
+    (bare !== null && bare > 35) ||
+    (deltaAgent !== null && deltaAgent > 60) ||
+    (deltaTool !== null && deltaTool > toolDeltaWarnThreshold)
+  ) {
+    return {
+      status: 'warn',
+      tier: 'micro_injection',
+      deltaAgent,
+      deltaTool,
+      summary: `Mild extra input token overhead detected (bare=${bare ?? '?'} tok, deltaAgent=${deltaAgent ?? '?'}, deltaTool=${deltaTool ?? '?'})`,
+    };
+  }
+
+  return {
+    status: 'pass',
+    tier: 'zero',
+    deltaAgent,
+    deltaTool,
+    summary: 'Clean baseline — no hidden system prompt or conditional injection detected',
+  };
+}
+
+export async function runInjectionProbe({ baseUrl, apiKey, protocol, model }) {
+  const agentUserAgent =
+    protocol === 'anthropic' ? 'claude-cli/2.1.0 (external, cli)' : 'codex_cli_rs/0.114.0';
+  const tinySystem = 'Reply OK.';
+  const minimalTools = buildMinimalProbeTool(protocol);
+
+  // Probe A: Bare single-character baseline (no system, no tools, default UA)
+  const probeA = await callLlm({
+    baseUrl,
+    apiKey,
+    protocol,
+    model,
+    userPrompt: 'a',
+    stream: false,
+    maxTokens: 8,
+    temperature: 0,
+  });
+
+  // Probe B: Same single-char + tiny 3-word system + Coding Agent User-Agent
+  const probeB = await callLlm({
+    baseUrl,
+    apiKey,
+    protocol,
+    model,
+    system: tinySystem,
+    userPrompt: 'a',
+    stream: false,
+    maxTokens: 8,
+    temperature: 0,
+    extraHeaders: { 'user-agent': agentUserAgent },
+  });
+
+  // Probe C: Same as B + 1 minimal tool (best-effort; some relays reject tools on certain models)
+  let probeC = null;
+  let toolError = null;
+  try {
+    probeC = await callLlm({
+      baseUrl,
+      apiKey,
+      protocol,
+      model,
+      system: tinySystem,
+      userPrompt: 'a',
+      stream: false,
+      maxTokens: 8,
+      temperature: 0,
+      tools: minimalTools,
+      extraHeaders: { 'user-agent': agentUserAgent },
+    });
+  } catch (err) {
+    toolError = err.message;
+  }
+
+  const tamperFlags = [];
+  if (protocol === 'openai-responses') {
+    tamperFlags.push(
+      ...computeResponsesEchoDiff({
+        sentInstructions: tinySystem,
+        sentToolNames: [],
+        echoInstructions: probeB.echoInstructions,
+        echoTools: probeB.echoTools,
+      })
+    );
+    if (probeC) {
+      tamperFlags.push(
+        ...computeResponsesEchoDiff({
+          sentInstructions: tinySystem,
+          sentToolNames: ['ping_health'],
+          echoInstructions: probeC.echoInstructions,
+          echoTools: probeC.echoTools,
+        })
+      );
+    }
+  }
+  const uniqueTamperFlags = Array.from(new Set(tamperFlags));
+
+  const verdict = classifyInjectionProbe({
+    protocol,
+    bareInputTokens: probeA.usage.inputTokens,
+    agentInputTokens: probeB.usage.inputTokens,
+    toolInputTokens: probeC ? probeC.usage.inputTokens : null,
+    tamperFlags: uniqueTamperFlags,
+  });
+
+  return {
+    status: verdict.status,
+    tier: verdict.tier,
+    summary: verdict.summary,
+    agentUserAgent,
+    bareInputTokens: probeA.usage.inputTokens,
+    agentInputTokens: probeB.usage.inputTokens,
+    toolInputTokens: probeC ? probeC.usage.inputTokens : null,
+    deltaAgent: verdict.deltaAgent,
+    deltaTool: verdict.deltaTool,
+    tamperFlags: uniqueTamperFlags,
+    ...(toolError ? { toolProbeNote: `skipped (${toolError.slice(0, 120)})` } : {}),
+  };
+}
+
 export async function runCacheCheck({ baseUrl, apiKey, protocol, model }) {
   const prefix = buildCodebasePrefix(14);
   const r1 = await callLlm({

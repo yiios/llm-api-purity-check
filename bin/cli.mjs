@@ -7,13 +7,14 @@ import {
 } from '../src/fingerprint.mjs';
 import {
   runCacheCheck,
+  runInjectionProbe,
   runLogicCheck,
   runStreamAndTamperCheck,
 } from '../src/checks.mjs';
 
 const HELP = `
-llm-api-purity-check — Audit third-party LLM API proxies for model substitution,
-downgrade, fake Prompt Caching, instruction/tools tampering & output token inflation.
+llm-api-purity-check — Audit third-party LLM API proxies for hidden prompt injection,
+model substitution, downgrade, fake Prompt Caching, instruction/tools tampering & token inflation.
 
 Online zero-install web verifier (31-model bank + SVG visual comparison + live 370+ provider benchmark):
   https://www.aiapipk.com/detect/  |  https://www.aiapipk.com/
@@ -26,7 +27,7 @@ Options:
   --api-key <key>        API key (or set env LLM_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY)
   --model <name>         Claimed model name (e.g. claude-sonnet-4-5, gpt-5, deepseek-chat)
   --protocol <type>      openai-chat | openai-responses | anthropic (auto-inferred if omitted)
-  --checks <list>        Comma-separated: fingerprint,cache,logic,stream (default: all)
+  --checks <list>        Comma-separated: inject,stream,cache,logic,fingerprint (default: all)
   --rounds <n>           Number of 1-355 fingerprint sampling rounds (default: 3, range: 1-5)
   --json                 Emit machine-readable JSON report to stdout
   --list-models          List reference models bundled in the 1-355 fingerprint bank
@@ -34,7 +35,8 @@ Options:
 
 Examples:
   node bin/cli.mjs --base-url https://api.example.com --api-key sk-xxx --model claude-sonnet-4-5
-  node bin/cli.mjs --base-url https://api.example.com --api-key sk-xxx --model gpt-5 --protocol openai-responses --checks cache,stream
+  node bin/cli.mjs --base-url https://api.example.com --api-key sk-xxx --model claude-sonnet-4-5 --checks inject
+  node bin/cli.mjs --base-url https://api.example.com --api-key sk-xxx --model gpt-5 --protocol openai-responses --checks inject,cache,stream
   node bin/cli.mjs --list-models
 `;
 
@@ -118,7 +120,7 @@ async function main() {
   const protocol = inferProtocol(opts.model, opts.protocol);
   const enabled =
     opts.checks === 'all'
-      ? new Set(['stream', 'cache', 'logic', 'fingerprint'])
+      ? new Set(['inject', 'stream', 'cache', 'logic', 'fingerprint'])
       : new Set(opts.checks.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean));
 
   const log = opts.json ? () => {} : (msg) => console.log(msg);
@@ -138,8 +140,22 @@ async function main() {
     results: {},
   };
 
+  if (enabled.has('inject')) {
+    log('1) Running 10-second A/B/C single-char prompt-injection probe...');
+    try {
+      report.results.inject = await runInjectionProbe({
+        baseUrl: opts.baseUrl,
+        apiKey: opts.apiKey,
+        protocol,
+        model: opts.model,
+      });
+    } catch (err) {
+      report.results.inject = { status: 'error', error: err.message };
+    }
+  }
+
   if (enabled.has('stream')) {
-    log('1) Running streaming cadence, metadata & tamper check...');
+    log('2) Running streaming cadence, metadata & tamper check...');
     try {
       report.results.stream = await runStreamAndTamperCheck({
         baseUrl: opts.baseUrl,
@@ -153,7 +169,7 @@ async function main() {
   }
 
   if (enabled.has('cache')) {
-    log('2) Running two-round real Prompt Caching check (2.5K+ token prefix)...');
+    log('3) Running two-round real Prompt Caching check (2.5K+ token prefix)...');
     try {
       report.results.cache = await runCacheCheck({
         baseUrl: opts.baseUrl,
@@ -167,7 +183,7 @@ async function main() {
   }
 
   if (enabled.has('logic')) {
-    log('3) Running randomized anti-downgrade pigeonhole reasoning puzzle...');
+    log('4) Running randomized anti-downgrade pigeonhole reasoning puzzle...');
     try {
       report.results.logic = await runLogicCheck({
         baseUrl: opts.baseUrl,
@@ -181,7 +197,7 @@ async function main() {
   }
 
   if (enabled.has('fingerprint')) {
-    log(`4) Running ${opts.rounds}-round 1-355 numerical fingerprinting check...`);
+    log(`5) Running ${opts.rounds}-round 1-355 numerical fingerprinting check...`);
     try {
       report.results.fingerprint = await runFingerprintCheck({
         baseUrl: opts.baseUrl,
@@ -202,6 +218,19 @@ async function main() {
   }
 
   console.log('\n==================== AUDIT SUMMARY ====================');
+  if (report.results.inject) {
+    const j = report.results.inject;
+    if (j.status === 'error') console.log(`[ERROR] Inject Probe  : ${j.error}`);
+    else {
+      const deltaA = j.deltaAgent != null ? `${j.deltaAgent >= 0 ? '+' : ''}${j.deltaAgent}` : '-';
+      const deltaT = j.deltaTool != null ? `${j.deltaTool >= 0 ? '+' : ''}${j.deltaTool}` : '-';
+      console.log(
+        `[${j.status.toUpperCase()}] Inject Probe  : tier=${j.tier} | bare=${j.bareInputTokens ?? '-'}tok -> agent=${j.agentInputTokens ?? '-'}tok (${deltaA}) -> tool=${j.toolInputTokens ?? '-'}tok (${deltaT})`
+      );
+      if (j.tamperFlags?.length) console.log(`         Tamper Flags  : ${j.tamperFlags.join(', ')}`);
+      if (j.toolProbeNote) console.log(`         Tool Note     : ${j.toolProbeNote}`);
+    }
+  }
   if (report.results.stream) {
     const s = report.results.stream;
     if (s.status === 'error') console.log(`[ERROR] Stream/Tamper : ${s.error}`);

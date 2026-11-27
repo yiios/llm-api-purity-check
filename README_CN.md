@@ -2,7 +2,7 @@
 
 [English README](./README.md)
 
-一个**零第三方依赖**（仅需 Node.js >= 18）的开源命令行工具，用来现场检测第三方 AI API 中转站/代理渠道是否存在 **模型换壳掉包（1–355 数字指纹）**、**静默降智**、**假缓存 / 掉缓存**、**暗中注入指令或篡改 Tools**、**假流式** 与 **输出 Token 虚报计费**。
+一个**零第三方依赖**（仅需 Node.js >= 18）的开源命令行工具，用来现场检测第三方 AI API 中转站/代理渠道是否存在 **暗中提示词注入 / 条件注入（A/B/C 单字探针）**、**模型换壳掉包（1–355 数字指纹）**、**静默降智**、**假缓存 / 掉缓存**、**暗中篡改指令或 Tools**、**假流式** 与 **输出 Token 虚报计费**。
 
 > **不想在本地跑脚本？**  
 > 可以直接使用免费、零落盘的在线检测版（完整 31 模型数字指纹库 + 鹈鹕骑自行车/斑马奔跑 SVG 实画降智对照 + 本地官方 Tokenizer 精确复算）并查看 370+ 家中转站实时监控榜单与每 3 小时价目异动雷达：  
@@ -23,12 +23,13 @@
 
 ---
 
-## 四大检测模块
+## 五大检测模块
 
-1. **1–355 数字分布指纹归因（`fingerprint`）**：连续采样 3 轮约 300 个 1..355 自由整数序列，使用 Hellinger + Ordered-block 干扰投影算法比对内置 18 款 GPT / Claude 参考库（如需完整 7 大家族 31 模型参考库，可直接使用在线版 [aiapipk.com/detect/](https://www.aiapipk.com/detect/)），识别跨家族或同家族掉包。
-2. **双轮真缓存命中实测（`cache`）**：发送两轮完全一致的 2.5K+ Token TypeScript 代码前缀（Anthropic 协议自动携带 `cache_control: ephemeral`），验证真实 `cache_read_input_tokens` / `cached_tokens` 命中率与第二轮 TTFT 降幅。
-3. **动态防背题逻辑推理（`logic`）**：实时随机生成双形态抽屉原理参数题，精准区分“最优策略解”与弱模型最容易掉入的“跳步陷阱解”。
-4. **流式速度、元数据与指令防篡改（`stream`）**：实测真实 SSE TTFT 与 TPS，排查假流式整块吐出、`/v1/responses` 指令/Tools 回显篡改，以及输出 Token 明显虚报。
+1. **10 秒 A/B/C 单字提示词注入探针（`inject`）**：连续发出「裸单字 `"a"`」→「单字 `"a"` + 极简 3 词 `system` + 模拟 Coding Agent `User-Agent`」→「再加 1 个最小 `ping_health` 工具」三组超低耗请求（`max_tokens=8`），对比 `input_tokens` 增量并结合 `/v1/responses` 回显 Diff，精准区分 `0 注入`、`微注入`、`条件注入`（裸 curl 放行、遇到 Agent 请求头才注入）与 `重度全局注入`，且已内置 Anthropic 官方工具约 300 Token 系统开销补偿，避免直连误报。
+2. **流式速度、元数据与指令防篡改（`stream`）**：实测真实 SSE TTFT 与 TPS，排查假流式整块吐出、`/v1/responses` 指令/Tools 回显篡改，以及输出 Token 明显虚报。
+3. **双轮真缓存命中实测（`cache`）**：发送两轮完全一致的 2.5K+ Token TypeScript 代码前缀（Anthropic 协议自动携带 `cache_control: ephemeral`），验证真实 `cache_read_input_tokens` / `cached_tokens` 命中率与第二轮 TTFT 降幅。
+4. **动态防背题逻辑推理（`logic`）**：实时随机生成双形态抽屉原理参数题，精准区分“最优策略解”与弱模型最容易掉入的“跳步陷阱解”。
+5. **1–355 数字分布指纹归因（`fingerprint`）**：连续采样 3 轮约 300 个 1..355 自由整数序列，使用 Hellinger + Ordered-block 干扰投影算法比对内置 18 款 GPT / Claude 参考库（如需完整 7 大家族 31 模型参考库，可直接使用在线版 [aiapipk.com/detect/](https://www.aiapipk.com/detect/)），识别跨家族或同家族掉包。
 
 同时支持 **OpenAI Chat（`/v1/chat/completions`）**、**OpenAI Responses（`/v1/responses`）** 和 **Anthropic Messages（`/v1/messages`）** 三种协议。
 
@@ -40,19 +41,26 @@
 git clone https://github.com/yiios/llm-api-purity-check.git
 cd llm-api-purity-check
 
-# 运行全套 4 项检测（会根据模型名自动推断协议）
+# 运行全套 5 项检测（会根据模型名自动推断协议）
 node bin/cli.mjs \
   --base-url https://api.example.com \
   --api-key sk-your-temp-test-key \
   --model claude-sonnet-4-5
 
-# 仅检测 OpenAI /v1/responses 的真缓存与指令篡改
+# 10 秒快检：只跑 A/B/C 单字提示词注入探针（花不到一厘钱）
+node bin/cli.mjs \
+  --base-url https://api.example.com \
+  --api-key sk-your-temp-test-key \
+  --model claude-sonnet-4-5 \
+  --checks inject
+
+# 仅检测 OpenAI /v1/responses 的注入、真缓存与指令篡改
 node bin/cli.mjs \
   --base-url https://api.example.com \
   --api-key sk-your-temp-test-key \
   --model gpt-5 \
   --protocol openai-responses \
-  --checks cache,stream
+  --checks inject,cache,stream
 
 # 输出 JSON 报告（适合 CI/自动化巡检）
 node bin/cli.mjs \
