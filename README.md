@@ -9,9 +9,9 @@
 A **zero-dependency** CLI tool to audit third-party LLM API proxies, gateways, and relays for **hidden/conditional prompt injection (10s A/B/C single-char probe)**, **model substitution (1–355 numerical fingerprinting)**, **silent downgrade**, **fake or broken Prompt Caching**, **instruction/tools tampering**, **fake streaming**, and **output token billing inflation**.
 
 > **Don't want to run scripts locally?**  
-> Use the free, zero-storage online web verifier (31-model reference bank + Pelican/Zebra SVG visual downgrade comparison + official local Tokenizer recount) and explore the live benchmark of **370+ AI API providers** at **AIAPIPK**:  
-> - Online Model & Cache Verifier: **https://www.aiapipk.com/detect/**  
-> - Live Probe Arena & Pricing Radar: **https://www.aiapipk.com/**
+> Use the free, zero-storage online web verifier (31-model reference bank + 10s A/B/C conditional injection probe + Pelican/Zebra SVG visual downgrade comparison + official local Tokenizer recount) and explore the live benchmark of **370+ AI API providers** at **AIAPIPK**:  
+> - Online Model & Cache Verifier: **https://www.aiapipk.com/detect/?from=github**  
+> - Live Probe Arena & Pricing Radar: **https://www.aiapipk.com/?from=github**
 
 ---
 

@@ -11,6 +11,7 @@ import {
   runLogicCheck,
   runStreamAndTamperCheck,
 } from '../src/checks.mjs';
+import { buildContextualFooter } from '../src/links.mjs';
 
 const HELP = `
 llm-api-purity-check — Audit third-party LLM API proxies for hidden prompt injection,
@@ -212,6 +213,13 @@ async function main() {
     }
   }
 
+  const footerLinks = buildContextualFooter({
+    baseUrl: opts.baseUrl,
+    model: opts.model,
+    results: report.results,
+  });
+  report.links = footerLinks;
+
   if (opts.json) {
     console.log(JSON.stringify(report, null, 2));
     return;
@@ -274,8 +282,10 @@ async function main() {
     }
   }
   console.log('=======================================================');
-  console.log('Online verifier (31-model bank + SVG visual comparison + live 370+ provider benchmark):');
-  console.log('  https://www.aiapipk.com/detect/  |  https://www.aiapipk.com/\n');
+  for (const item of footerLinks) {
+    console.log(`${item.label.padEnd(23)}: ${item.url}`);
+  }
+  console.log('');
 }
 
 main().catch((err) => {
