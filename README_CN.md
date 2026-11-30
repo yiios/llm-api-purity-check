@@ -37,25 +37,24 @@
 
 ## 快速上手
 
-```bash
-git clone https://github.com/yiios/llm-api-purity-check.git
-cd llm-api-purity-check
+需要 **Node.js >= 18**（零第三方依赖，支持 `npx` 一行直跑，也可克隆源码逐行审计后运行）：
 
-# 运行全套 5 项检测（会根据模型名自动推断协议）
-node bin/cli.mjs \
+```bash
+# 免安装一行直跑全套 5 项检测（会根据模型名自动推断协议）
+npx llm-api-purity-check \
   --base-url https://api.example.com \
   --api-key sk-your-temp-test-key \
   --model claude-sonnet-4-5
 
 # 10 秒快检：只跑 A/B/C 单字提示词注入探针（花不到一厘钱）
-node bin/cli.mjs \
+npx llm-api-purity-check \
   --base-url https://api.example.com \
   --api-key sk-your-temp-test-key \
   --model claude-sonnet-4-5 \
   --checks inject
 
 # 仅检测 OpenAI /v1/responses 的注入、真缓存与指令篡改
-node bin/cli.mjs \
+npx llm-api-purity-check \
   --base-url https://api.example.com \
   --api-key sk-your-temp-test-key \
   --model gpt-5 \
@@ -63,17 +62,23 @@ node bin/cli.mjs \
   --checks inject,cache,stream
 
 # 输出 JSON 报告（适合 CI/自动化巡检）
-node bin/cli.mjs \
+npx llm-api-purity-check \
   --base-url https://api.example.com \
   --api-key sk-your-temp-test-key \
   --model deepseek-chat \
   --json
 
 # 查看内置指纹库覆盖的参考模型
-node bin/cli.mjs --list-models
+npx llm-api-purity-check --list-models
+```
 
-# 运行本地单元测试（无需联网与 Key）
-npm test
+如果想先拉取源码逐行审计后再运行：
+
+```bash
+git clone https://github.com/yiios/llm-api-purity-check.git
+cd llm-api-purity-check
+node bin/cli.mjs --base-url https://api.example.com --api-key sk-your-temp-test-key --model claude-sonnet-4-5
+npm test # 运行本地单元测试（无需联网与 Key）
 ```
 
 > 安全提示：建议始终使用低限额、可随时吊销的临时测试 Key，也可通过环境变量 `LLM_API_KEY` 传入。

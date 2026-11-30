@@ -1,5 +1,6 @@
 # llm-api-purity-check
 
+[![npm version](https://img.shields.io/npm/v/llm-api-purity-check.svg)](https://www.npmjs.com/package/llm-api-purity-check)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Node.js >= 18](https://img.shields.io/badge/node-%3E%3D18.0.0-brightgreen.svg)](https://nodejs.org)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-0-success.svg)](package.json)
@@ -44,27 +45,24 @@ Supports **OpenAI Chat (`/v1/chat/completions`)**, **OpenAI Responses (`/v1/resp
 
 ## Quick Start
 
-Requires **Node.js >= 18** (no `npm install` required).
+Requires **Node.js >= 18** (zero dependencies — run directly via `npx` or clone the source to audit first).
 
 ```bash
-git clone https://github.com/yiios/llm-api-purity-check.git
-cd llm-api-purity-check
-
-# Run all 5 checks (protocol is auto-inferred from model name)
-node bin/cli.mjs \
+# Zero-install run via npx (all 5 checks, protocol auto-inferred from model name)
+npx llm-api-purity-check \
   --base-url https://api.example.com \
   --api-key sk-your-temp-test-key \
   --model claude-sonnet-4-5
 
 # 10-second quick check: A/B/C single-char prompt-injection probe only
-node bin/cli.mjs \
+npx llm-api-purity-check \
   --base-url https://api.example.com \
   --api-key sk-your-temp-test-key \
   --model claude-sonnet-4-5 \
   --checks inject
 
 # Audit an OpenAI /v1/responses endpoint for injection + caching + instruction tampering
-node bin/cli.mjs \
+npx llm-api-purity-check \
   --base-url https://api.example.com \
   --api-key sk-your-temp-test-key \
   --model gpt-5 \
@@ -72,14 +70,22 @@ node bin/cli.mjs \
   --checks inject,cache,stream
 
 # Machine-readable JSON output (great for CI / monitoring)
-node bin/cli.mjs \
+npx llm-api-purity-check \
   --base-url https://api.example.com \
   --api-key sk-your-temp-test-key \
   --model deepseek-chat \
   --json
 
 # List reference models bundled in the fingerprint bank
-node bin/cli.mjs --list-models
+npx llm-api-purity-check --list-models
+```
+
+Prefer inspecting every line locally before running?
+
+```bash
+git clone https://github.com/yiios/llm-api-purity-check.git
+cd llm-api-purity-check
+node bin/cli.mjs --base-url https://api.example.com --api-key sk-your-temp-test-key --model claude-sonnet-4-5
 ```
 
 You can also pass credentials via environment variables (`LLM_API_KEY`, `OPENAI_API_KEY`, or `ANTHROPIC_API_KEY`) instead of `--api-key`.
