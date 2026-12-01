@@ -4,8 +4,10 @@
  *  - Line 1 (always): site archive, pricing & live status lookup for the audited domain
  *  - Line 2 (only when actionable):
  *      - If an issue was detected -> verified alternative leaderboard for that model family
- *      - Else if model is outside the local 18-model bank -> online 31-model live bank
+ *      - Else if model is outside the local 38-model bank -> online 38-model live bank
  */
+
+import { normalizeModelSlug } from './modelIdNormalize.mjs';
 
 const TWO_PART_TLDS = new Set([
   'com.cn',
@@ -67,9 +69,9 @@ export function extractRootDomain(baseUrl) {
 }
 
 export function inferModelTagSlug(modelName) {
-  const m = String(modelName || '').toLowerCase();
+  const m = normalizeModelSlug(modelName);
   if (/claude|sonnet|opus|haiku|fable/.test(m)) return 'claude';
-  if (/gpt|codex|^o[134]([-_ ]|$)|chatgpt/.test(m)) return 'openai';
+  if (/^(?:gpt|codex|o[134](?:-|$)|chatgpt)/.test(m)) return 'openai';
   if (/gemini/.test(m)) return 'gemini';
   if (/deepseek/.test(m)) return 'deepseek';
   return null;
@@ -90,6 +92,8 @@ export function hasAuditIssue(results = {}) {
   }
   if (results.logic && (results.logic.status === 'fail' || results.logic.hitTrap)) return true;
   if (results.fingerprint && results.fingerprint.status === 'fail') return true;
+  if (results.signature && results.signature.status === 'fail') return true;
+  if (results.multimodal && results.multimodal.status === 'fail') return true;
   return false;
 }
 
@@ -117,9 +121,12 @@ export function buildContextualFooter({ baseUrl, model, results }) {
         ? `https://www.aiapipk.com/tag/${slug}/?from=cli`
         : 'https://www.aiapipk.com/directory/?from=cli',
     });
-  } else if (results?.fingerprint?.claimedMatchStatus === 'out_of_bank') {
+  } else if (
+    results?.fingerprint?.claimedMatchStatus === 'not_in_bank' ||
+    results?.fingerprint?.claimedMatchStatus === 'out_of_bank'
+  ) {
     lines.push({
-      label: '31-model live bank',
+      label: '38-model live bank',
       url: 'https://www.aiapipk.com/detect/?tab=fingerprint&from=cli',
     });
   }

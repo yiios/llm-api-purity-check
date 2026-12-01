@@ -1,7 +1,7 @@
 /**
- * 1-355 Numerical Distribution Model Fingerprinting Engine
+ * 1-355 Numerical Distribution Model Fingerprinting Engine (38-model symmetric M2 engine)
  *
- * Statistical attribution (Hellinger + Ordered-block nuisance projection + Jensen-Shannon similarity)
+ * Statistical attribution (Hellinger + symmetric nuisance-projected Ordered-block + Jensen-Shannon similarity)
  * built on MIT-licensed open-source methods from xqy2006/ModelTrace & kiss-kedaya/chanshui,
  * packaged for standalone CLI use by AIAPIPK (https://www.aiapipk.com/detect/).
  */
@@ -10,16 +10,35 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { inferCanonicalBankFamily, normalizeModelSlug } from './modelIdNormalize.mjs';
 
 export const FP_VALUE_MIN = 1;
 export const FP_VALUE_MAX = 355;
 export const FP_DIMENSION = FP_VALUE_MAX - FP_VALUE_MIN + 1;
 const FP_ALPHA = 0.5;
+const SYMMETRIC_OB_WEIGHT = 0.4;
+const MERGED_BETA_BY_ROUNDS = { 1: 3.5, 2: 4.5, 3: 5.0 };
+const STALE_BASELINE_DAYS = 90;
+
+/**
+ * Empirically verified same-family sibling clusters whose 1-355 priors overlap closely.
+ * Landing within the same sibling cluster with combined probability >= 0.60 counts as matched.
+ */
+export const SIBLING_MODEL_GROUPS = [
+  ['gpt-6.1-sol', 'gpt-6-astra'],
+  ['deepseek-v4-flash', 'deepseek-v4.1-flash-0910', 'deepseek-v4.1-flash-1017'],
+  ['gemini-4-argon', 'gemini-4-carbon'],
+  ['kimi-k3', 'kimi-k3.1-pro'],
+];
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_BANK_PATH = path.resolve(__dirname, '../data/bank.generated.json');
 
 let cachedNumericBank = null;
+
+export function clearFingerprintBankCache() {
+  cachedNumericBank = null;
+}
 
 export function loadFingerprintBank(bankPath = DEFAULT_BANK_PATH) {
   if (cachedNumericBank && bankPath === DEFAULT_BANK_PATH) return cachedNumericBank;
@@ -93,6 +112,66 @@ export function countNumbers355(nums) {
   return counts;
 }
 
+/**
+ * Inspect whether a parsed 1..355 sequence is degenerate (e.g., counting 1..300,
+ * constant/stuck repetitions, or collapsed tiny value vocabulary).
+ */
+export function inspectSequenceDegeneracy(nums) {
+  if (!Array.isArray(nums) || nums.length < 2) {
+    return {
+      degenerate: true,
+      reason: 'too_short',
+      stepOneRatio: 0,
+      adjacentRepeatRatio: 0,
+      uniqueCount: Array.isArray(nums) ? nums.length : 0,
+      minUnique: 2,
+    };
+  }
+  let stepOneCount = 0;
+  let adjacentRepeatCount = 0;
+  const unique = new Set();
+  unique.add(nums[0]);
+  for (let i = 1; i < nums.length; i += 1) {
+    unique.add(nums[i]);
+    if (nums[i] === nums[i - 1]) adjacentRepeatCount += 1;
+    else if (Math.abs(nums[i] - nums[i - 1]) === 1) stepOneCount += 1;
+  }
+  const transitions = nums.length - 1;
+  const stepOneRatio = Math.round((stepOneCount / transitions) * 10000) / 10000;
+  const adjacentRepeatRatio = Math.round((adjacentRepeatCount / transitions) * 10000) / 10000;
+  const uniqueCount = unique.size;
+  const minUnique = Math.min(30, nums.length * 0.15);
+
+  let reason = null;
+  if (stepOneRatio > 0.35) reason = 'monotonic_step_one';
+  else if (adjacentRepeatRatio > 0.35) reason = 'adjacent_repeat';
+  else if (uniqueCount < minUnique) reason = 'low_unique_diversity';
+
+  return {
+    degenerate: reason !== null,
+    reason,
+    stepOneRatio,
+    adjacentRepeatRatio,
+    uniqueCount,
+    minUnique,
+  };
+}
+
+export function isDegenerateSequence(nums) {
+  return inspectSequenceDegeneracy(nums).degenerate;
+}
+
+function computePositionalOverlap(a, b) {
+  const maxLen = Math.max(a.length, b.length);
+  if (maxLen === 0) return 0;
+  const minLen = Math.min(a.length, b.length);
+  let same = 0;
+  for (let i = 0; i < minLen; i += 1) {
+    if (a[i] === b[i]) same += 1;
+  }
+  return same / maxLen;
+}
+
 function hellingerFeature(counts) {
   const total = counts.reduce((a, b) => a + b, 0) + FP_ALPHA * FP_DIMENSION;
   return counts.map((v) => Math.sqrt((v + FP_ALPHA) / total));
@@ -153,21 +232,37 @@ function softmax(beta, scores) {
   return weights.map((w) => w / sum);
 }
 
-function normalizeModelSlug(name) {
-  return String(name || '')
-    .trim()
-    .toLowerCase()
-    .replace(/^(openai|anthropic|moonshotai|moonshot|deepseek|xai|x-ai|google|qwen|alibaba|zhipu|z-ai|zai)\//, '')
-    .replace(/[-_](?:202\d{5}|latest)$/i, '')
-    .replace(/[._\s]+/g, '-');
+/**
+ * Infer expected bank family for claimed model across the 7 covered families.
+ * Uncovered families (e.g. Grok, Llama, Mistral) return null so they do not trigger false family_mismatch.
+ */
+export function inferExpectedBankFamily(modelName) {
+  return inferCanonicalBankFamily(modelName);
 }
 
-function inferExpectedBankFamily(modelName) {
-  const s = String(modelName || '').trim().toLowerCase();
-  if (!s) return null;
-  if (/(?:^|\/)(?:claude|anthropic\/claude)|(?:^|[-_/])(?:opus|sonnet|haiku|fable)[-_.]?\d/i.test(s)) return 'claude';
-  if (/(?:^|\/)(?:gpt|o1|o3|o4|chatgpt|codex)/i.test(s)) return 'gpt';
-  return null;
+export { normalizeModelSlug };
+
+export function classifyBaselineProvenance(modelDef, nowMs = Date.now()) {
+  if (!modelDef) return { tier: 'unknown', stale: false, ageDays: null };
+  const src = String(modelDef.reference_source || '').toLowerCase();
+  let tier = 'official_direct';
+  if (!src || src === 'modeltrace_base' || src.includes('official') || src.includes('openai-direct') || src.includes('api.deepseek.com')) {
+    tier = 'official_direct';
+  } else if (src.includes('langbase.netease.com') || src.includes('aigw-int') || src.includes('verified_gateway')) {
+    tier = 'verified_gateway';
+  } else {
+    tier = 'third_party_relay';
+  }
+  let stale = false;
+  let ageDays = null;
+  if (modelDef.captured_at) {
+    const ts = Date.parse(modelDef.captured_at);
+    if (Number.isFinite(ts)) {
+      ageDays = Math.floor((nowMs - ts) / (24 * 3600 * 1000));
+      stale = ageDays > STALE_BASELINE_DAYS;
+    }
+  }
+  return { tier, stale, ageDays };
 }
 
 export function generateFingerprintChallenges(count = 3) {
@@ -193,6 +288,14 @@ export function generateFingerprintChallenges(count = 3) {
   }));
 }
 
+function usesSymmetricNuisanceOB(bank) {
+  const ob = bank.robust?.ordered_blocks;
+  if (bank.merged_symmetric || bank.robust?.symmetric_nuisance_ob) return true;
+  if (bank.models.length > 18) return true;
+  if (!Array.isArray(ob?.environment_centroids) || ob.environment_centroids.length === 0) return true;
+  return false;
+}
+
 function robustScoreNumbers(nums, bank) {
   const h = bank.robust.hellinger;
   const ob = bank.robust.ordered_blocks;
@@ -204,17 +307,29 @@ function robustScoreNumbers(nums, bank) {
       h.nuisance_basis
     )
   );
-  const hell = standardizeScalar(h.centroids.map((c) => dot(hp, c)));
+  const rawH = h.centroids.map((c) => dot(hp, c));
+  const hell = standardizeScalar(rawH);
 
-  const weight = Number(ob?.weight || 0);
-  if (!ob || weight === 0) return hell;
+  if (!ob) {
+    return { scores: hell, rawH, rawOB: new Array(n).fill(0) };
+  }
 
   const os = standardizeWithStats(orderedBlockFeature(nums), ob.feature_mean, ob.feature_scale);
-  const osUnit = unit(os);
   const op = unit(projectOut(os, ob.nuisance_basis));
+  const rawOB = ob.centroids.map((c) => dot(op, c));
 
+  if (usesSymmetricNuisanceOB(bank)) {
+    const weight = SYMMETRIC_OB_WEIGHT;
+    const ordered = standardizeScalar(rawOB);
+    const scores = hell.map((hv, i) => (1 - weight) * hv + weight * ordered[i]);
+    return { scores, rawH, rawOB };
+  }
+
+  const weight = Number(ob.weight || 0);
+  if (weight === 0) return { scores: hell, rawH, rawOB };
+
+  const osUnit = unit(os);
   const templateRaw = new Array(n);
-  const nuisanceRaw = new Array(n);
   for (let c = 0; c < n; c += 1) {
     let best = -Infinity;
     for (const env of ob.environment_centroids) {
@@ -222,13 +337,12 @@ function robustScoreNumbers(nums, bank) {
       if (val > best) best = val;
     }
     templateRaw[c] = Number.isFinite(best) ? best : 0;
-    nuisanceRaw[c] = dot(op, ob.centroids[c]);
   }
   const template = standardizeScalar(templateRaw);
-  const nuisance = standardizeScalar(nuisanceRaw);
+  const nuisance = standardizeScalar(rawOB);
   const ordered = standardizeScalar(template.map((t, i) => 0.5 * t + 0.5 * nuisance[i]));
-
-  return hell.map((hv, i) => (1 - weight) * hv + weight * ordered[i]);
+  const scores = hell.map((hv, i) => (1 - weight) * hv + weight * ordered[i]);
+  return { scores, rawH, rawOB };
 }
 
 function findClaimedModelInBank(claimedModel, bank) {
@@ -240,39 +354,99 @@ function findClaimedModelInBank(claimedModel, bank) {
       if (normalizeModelSlug(al) === req) return m;
     }
   }
+  // Strict loose matching: only allow snapshot/version suffix tails (e.g. -20251001, -latest, -v1),
+  // never allow cross-tier prefix collisions like glm-5.3-flash matching glm-5.3 or gpt-5-mini matching gpt-5.
   for (const m of bank.models) {
     const normId = normalizeModelSlug(m.id);
     if (normId.startsWith(req) || req.startsWith(normId)) {
       const tail = req.length >= normId.length ? req.slice(normId.length) : normId.slice(req.length);
-      if (/^-\d{1,2}(?:$|-)/.test(tail)) continue;
-      return m;
+      if (/^-(?:202\d{5}|latest|v\d+(?:-\d+)?)$/i.test(tail)) {
+        return m;
+      }
     }
   }
   return null;
 }
 
-export function attributeFingerprint(outputs, claimedModel, bankPath = DEFAULT_BANK_PATH) {
-  const bank = loadFingerprintBank(bankPath);
+export function attributeFingerprint(outputs, claimedModel, bankPathOrOptions = DEFAULT_BANK_PATH) {
+  const opts =
+    typeof bankPathOrOptions === 'string'
+      ? { bankPath: bankPathOrOptions }
+      : { bankPath: DEFAULT_BANK_PATH, ...(bankPathOrOptions || {}) };
+  const bank = opts.bank || loadFingerprintBank(opts.bankPath || DEFAULT_BANK_PATH);
+  const nowMs = typeof opts.nowMs === 'number' ? opts.nowMs : Date.now();
   const minValid = bank.minimum_valid_numbers || 80;
   const valid = [];
   const diagnostics = [];
+  let degenerateRejectedCount = 0;
+  let duplicateRejectedCount = 0;
 
   outputs.forEach((o, index) => {
-    const nums = parseModelTraceNumbers(o.text);
-    const minimum = o.expectedCount ? Math.max(minValid, Math.ceil(o.expectedCount * 0.55)) : minValid;
-    const accepted = nums.length >= minimum;
-    diagnostics.push({ index, parsedNumbers: nums.length, minimumNumbers: minimum, accepted });
-    if (accepted) {
-      valid.push({
-        nums,
-        counts: countNumbers355(nums),
-        scores: robustScoreNumbers(nums, bank),
+    const nums = parseModelTraceNumbers(o?.text);
+    const minimum = o?.expectedCount ? Math.max(minValid, Math.ceil(o.expectedCount * 0.55)) : minValid;
+    if (nums.length < minimum) {
+      diagnostics.push({
+        index,
+        parsedNumbers: nums.length,
+        minimumNumbers: minimum,
+        accepted: false,
+        rejectReason: 'too_short',
       });
+      return;
     }
+
+    const deg = inspectSequenceDegeneracy(nums);
+    if (deg.degenerate) {
+      degenerateRejectedCount += 1;
+      diagnostics.push({
+        index,
+        parsedNumbers: nums.length,
+        minimumNumbers: minimum,
+        accepted: false,
+        rejectReason: `degenerate:${deg.reason}`,
+      });
+      return;
+    }
+
+    const isDuplicate = valid.some((prev) => computePositionalOverlap(nums, prev.nums) > 0.9);
+    if (isDuplicate) {
+      duplicateRejectedCount += 1;
+      diagnostics.push({
+        index,
+        parsedNumbers: nums.length,
+        minimumNumbers: minimum,
+        accepted: false,
+        rejectReason: 'duplicate_round',
+      });
+      return;
+    }
+
+    const scored = robustScoreNumbers(nums, bank);
+    diagnostics.push({
+      index,
+      parsedNumbers: nums.length,
+      minimumNumbers: minimum,
+      accepted: true,
+      rejectReason: null,
+    });
+    valid.push({
+      nums,
+      counts: countNumbers355(nums),
+      scores: scored.scores,
+      rawH: scored.rawH,
+      rawOB: scored.rawOB,
+    });
   });
 
   const claimedDef = findClaimedModelInBank(claimedModel, bank);
+  const claimedExpectedFamily = claimedDef?.family || inferExpectedBankFamily(claimedModel);
+  const verdictPath = [];
+
   if (valid.length === 0) {
+    verdictPath.push(
+      `valid_rounds=0/${outputs.length}(deg=${degenerateRejectedCount},dup=${duplicateRejectedCount})`,
+      'status=insufficient'
+    );
     return {
       bankModelCount: bank.models.length,
       usedOutputs: 0,
@@ -280,25 +454,54 @@ export function attributeFingerprint(outputs, claimedModel, bankPath = DEFAULT_B
       prediction: null,
       predictionName: null,
       probability: 0,
+      lowConfidence: true,
       familyPrediction: null,
+      familyPredictionName: null,
       familyProbability: 0,
+      familyProbabilities: [],
       topCandidates: [],
       claimedInBank: Boolean(claimedDef),
       claimedCanonicalId: claimedDef?.id || null,
+      claimedExpectedFamily,
+      claimedModelRank: null,
+      claimedModelProb: null,
       claimedMatchStatus: 'insufficient',
+      cvAccuracy: null,
+      topRawH: null,
+      topRawOB: null,
+      topJsSimilarity: null,
+      degenerateRejectedCount,
+      duplicateRejectedCount,
+      siblingClusterMatched: false,
+      verdictPath,
+      baselineProvenanceWarning: null,
     };
   }
 
   const n = bank.models.length;
   const combinedScores = new Array(n).fill(0);
+  const combinedRawH = new Array(n).fill(0);
+  const combinedRawOB = new Array(n).fill(0);
   for (const v of valid) {
-    for (let c = 0; c < n; c += 1) combinedScores[c] += v.scores[c];
+    for (let c = 0; c < n; c += 1) {
+      combinedScores[c] += v.scores[c];
+      combinedRawH[c] += v.rawH[c];
+      combinedRawOB[c] += v.rawOB[c];
+    }
   }
-  for (let c = 0; c < n; c += 1) combinedScores[c] /= valid.length;
+  for (let c = 0; c < n; c += 1) {
+    combinedScores[c] /= valid.length;
+    combinedRawH[c] /= valid.length;
+    combinedRawOB[c] /= valid.length;
+  }
 
-  const calibKey = String(Math.min(valid.length, 3));
-  const calib = bank.calibration?.[calibKey] || { beta: 7.0, cv_accuracy: 0.96 };
-  const probs = softmax(calib.beta, combinedScores);
+  const calibRound = Math.min(valid.length, 3);
+  const calibKey = String(calibRound);
+  const symmetricMode = usesSymmetricNuisanceOB(bank);
+  const defaultBeta = symmetricMode ? MERGED_BETA_BY_ROUNDS[calibRound] : 7.0;
+  const calib = bank.calibration?.[calibKey] || { beta: defaultBeta, cv_accuracy: null };
+  const beta = symmetricMode ? MERGED_BETA_BY_ROUNDS[calibRound] : calib.beta;
+  const probs = softmax(beta, combinedScores);
 
   const pooledCounts = new Array(FP_DIMENSION).fill(0);
   for (const v of valid) {
@@ -318,6 +521,8 @@ export function attributeFingerprint(outputs, claimedModel, bankPath = DEFAULT_B
       familyName: m.family_name || m.family,
       probability: Math.round(p * 10000) / 10000,
       jsSimilarity: Math.round(jsSimilarity355(pooledCounts, m.counts) * 10000) / 10000,
+      rawH: Math.round(combinedRawH[idx] * 10000) / 10000,
+      rawOB: Math.round(combinedRawOB[idx] * 10000) / 10000,
       score: Math.round(combinedScores[idx] * 1000) / 1000,
     };
   });
@@ -332,8 +537,12 @@ export function attributeFingerprint(outputs, claimedModel, bankPath = DEFAULT_B
     .sort((a, b) => b.probability - a.probability);
 
   const top = allResults[0];
+  const topModelDef = bank.models.find((m) => m.id === top.modelId) || null;
   const winFam = familyProbabilities[0];
   const lowConfidence = top.probability < 0.6;
+  const topRawH = top.rawH;
+  const topRawOB = top.rawOB;
+  const topJsSimilarity = top.jsSimilarity;
 
   let claimedModelRank = null;
   let claimedModelProb = null;
@@ -345,20 +554,83 @@ export function attributeFingerprint(outputs, claimedModel, bankPath = DEFAULT_B
     }
   }
 
-  const claimedExpectedFamily = claimedDef?.family || inferExpectedBankFamily(claimedModel);
+  const siblingGroup = claimedDef ? SIBLING_MODEL_GROUPS.find((g) => g.includes(claimedDef.id)) : null;
+  const siblingMatched = (() => {
+    if (!claimedDef || !siblingGroup || !siblingGroup.includes(top.modelId)) return false;
+    const combinedSiblingProb = allResults
+      .filter((r) => siblingGroup.includes(r.modelId))
+      .reduce((sum, r) => sum + r.probability, 0);
+    return combinedSiblingProb >= 0.6;
+  })();
+  const siblingClusterMatched = Boolean(siblingMatched && (top.modelId !== claimedDef.id || lowConfidence));
+
+  verdictPath.push(
+    `valid_rounds=${valid.length}/${outputs.length}`,
+    `top=${top.modelId}(p=${top.probability},rawH=${topRawH},rawOB=${topRawOB},js=${topJsSimilarity})`
+  );
+
   let claimedMatchStatus = 'not_in_bank';
   if (!claimedDef) {
-    if (claimedExpectedFamily && winFam && winFam.family !== claimedExpectedFamily && winFam.probability >= 0.75) {
+    const passesOodFitGate =
+      Boolean(claimedExpectedFamily) &&
+      Boolean(winFam) &&
+      winFam.family !== claimedExpectedFamily &&
+      winFam.probability >= 0.85 &&
+      topRawH >= 0.3 &&
+      topRawOB >= 0.3 &&
+      topJsSimilarity >= 0.78;
+    if (passesOodFitGate) {
       claimedMatchStatus = 'family_mismatch';
+      verdictPath.push(`ood_gate=passed(fam=${winFam.family}:${winFam.probability})`, 'status=family_mismatch');
+    } else {
+      claimedMatchStatus = 'not_in_bank';
+      verdictPath.push('ood_gate=conservative_reject', 'status=not_in_bank');
     }
+  } else if (siblingMatched) {
+    claimedMatchStatus = 'matched';
+    verdictPath.push(siblingClusterMatched ? 'sibling_cluster=matched' : 'exact_top1=matched', 'status=matched');
   } else if (lowConfidence) {
     claimedMatchStatus = 'low_confidence';
+    verdictPath.push(`low_conf(p=${top.probability}<0.6)`, 'status=low_confidence');
   } else if (claimedModelRank === 1 || (claimedModelProb !== null && claimedModelProb >= 0.25)) {
     claimedMatchStatus = 'matched';
+    verdictPath.push(`claimed_rank=${claimedModelRank}(p=${claimedModelProb})`, 'status=matched');
   } else if (top.probability >= 0.72 && (claimedModelProb ?? 0) < 0.15) {
     claimedMatchStatus = 'mismatch';
+    verdictPath.push(`claimed_rank=${claimedModelRank}(p=${claimedModelProb})`, 'candidate=mismatch');
   } else {
     claimedMatchStatus = 'low_confidence';
+    verdictPath.push('ambiguous_margin', 'status=low_confidence');
+  }
+
+  let baselineProvenanceWarning = null;
+  const claimedProv = classifyBaselineProvenance(claimedDef, nowMs);
+  const topProv = classifyBaselineProvenance(topModelDef, nowMs);
+  const nonDirectOrStaleClaimed = claimedDef && (claimedProv.tier === 'third_party_relay' || claimedProv.stale);
+  const nonDirectOrStaleTop = topModelDef && (topProv.tier === 'third_party_relay' || topProv.stale);
+
+  if (claimedMatchStatus === 'mismatch') {
+    const sameFamily = claimedDef && top.family === claimedDef.family;
+    if ((sameFamily && nonDirectOrStaleClaimed) || nonDirectOrStaleTop) {
+      const reasons = [];
+      if (nonDirectOrStaleClaimed) {
+        reasons.push(
+          `claimed baseline "${claimedDef.id}" is ${claimedProv.tier}${claimedProv.stale ? ` (${claimedProv.ageDays}d stale)` : ''}`
+        );
+      }
+      if (nonDirectOrStaleTop) {
+        reasons.push(
+          `winning baseline "${top.modelId}" is ${topProv.tier}${topProv.stale ? ` (${topProv.ageDays}d stale)` : ''}`
+        );
+      }
+      baselineProvenanceWarning = `Downgraded mismatch to low_confidence: ${reasons.join('; ')}`;
+      claimedMatchStatus = 'low_confidence';
+      verdictPath.push('provenance_guard=downgraded_to_low_confidence');
+    } else {
+      verdictPath.push('status=mismatch');
+    }
+  } else if (nonDirectOrStaleClaimed) {
+    baselineProvenanceWarning = `Reference baseline "${claimedDef.id}" sourced from ${claimedProv.tier}${claimedProv.stale ? ` (${claimedProv.ageDays}d old)` : ''}`;
   }
 
   return {
@@ -370,14 +642,24 @@ export function attributeFingerprint(outputs, claimedModel, bankPath = DEFAULT_B
     probability: top.probability,
     lowConfidence,
     familyPrediction: winFam?.family || null,
+    familyPredictionName: winFam?.displayName || null,
     familyProbability: winFam?.probability || 0,
     familyProbabilities,
     topCandidates: allResults.slice(0, 5),
     claimedInBank: Boolean(claimedDef),
     claimedCanonicalId: claimedDef?.id || null,
+    claimedExpectedFamily,
     claimedModelRank,
     claimedModelProb,
     claimedMatchStatus,
     cvAccuracy: calib.cv_accuracy ?? null,
+    topRawH,
+    topRawOB,
+    topJsSimilarity,
+    degenerateRejectedCount,
+    duplicateRejectedCount,
+    siblingClusterMatched,
+    verdictPath,
+    baselineProvenanceWarning,
   };
 }

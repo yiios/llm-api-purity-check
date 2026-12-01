@@ -10,13 +10,17 @@ test('extractRootDomain strips proxy subdomains and preserves two-part TLDs', ()
   assert.equal(extractRootDomain('http://127.0.0.1:8080'), null);
 });
 
-test('inferModelTagSlug maps major families cleanly', () => {
+test('inferModelTagSlug maps major families cleanly including relay prefixes/suffixes', () => {
   assert.equal(inferModelTagSlug('claude-sonnet-4-5'), 'claude');
+  assert.equal(inferModelTagSlug('[官转]us.anthropic.claude-sonnet-4-6-v1:0:thinking'), 'claude');
   assert.equal(inferModelTagSlug('gpt-5.4'), 'openai');
   assert.equal(inferModelTagSlug('o3-mini'), 'openai');
   assert.equal(inferModelTagSlug('gemini-2.5-pro'), 'gemini');
   assert.equal(inferModelTagSlug('deepseek-chat'), 'deepseek');
   assert.equal(inferModelTagSlug('custom-model'), null);
+  assert.equal(hasAuditIssue({ signature: { status: 'fail', verdict: 'tampered_accepted' } }), true);
+  assert.equal(hasAuditIssue({ signature: { status: 'info', verdict: 'skipped' } }), false);
+  assert.equal(hasAuditIssue({ multimodal: { status: 'fail', passed: false } }), true);
 });
 
 test('buildContextualFooter emits 1 clean line when audit passes cleanly', () => {
@@ -46,15 +50,18 @@ test('buildContextualFooter adds family alternative leaderboard when audit detec
   assert.equal(lines[1].url, 'https://www.aiapipk.com/tag/claude/?from=cli');
 });
 
-test('buildContextualFooter adds 31-model live bank link when model is out_of_bank and no failure', () => {
-  const lines = buildContextualFooter({
-    baseUrl: 'https://api.goodrelay.com',
-    model: 'qwen4-max',
-    results: {
-      inject: { status: 'pass', tier: 'zero' },
-      fingerprint: { status: 'warn', claimedMatchStatus: 'out_of_bank' },
-    },
-  });
-  assert.equal(lines.length, 2);
-  assert.equal(lines[1].url, 'https://www.aiapipk.com/detect/?tab=fingerprint&from=cli');
+test('buildContextualFooter adds 38-model live bank link when model is not_in_bank or out_of_bank and no failure', () => {
+  for (const status of ['not_in_bank', 'out_of_bank']) {
+    const lines = buildContextualFooter({
+      baseUrl: 'https://api.goodrelay.com',
+      model: 'grok-4',
+      results: {
+        inject: { status: 'pass', tier: 'zero' },
+        fingerprint: { status: 'warn', claimedMatchStatus: status },
+      },
+    });
+    assert.equal(lines.length, 2);
+    assert.equal(lines[1].label, '38-model live bank');
+    assert.equal(lines[1].url, 'https://www.aiapipk.com/detect/?tab=fingerprint&from=cli');
+  }
 });

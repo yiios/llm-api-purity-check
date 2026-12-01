@@ -1,11 +1,11 @@
 # llm-api-purity-check（AI API 代理验真与防降智命令行工具）
 
-[English README](./README.md)
+[English README](./README.md) | [Coding Agent 零传 Key 技能 (SKILL.md)](./skills/aiapipk-check/SKILL.md)
 
-一个**零第三方依赖**（仅需 Node.js >= 18）的开源命令行工具，用来现场检测第三方 AI API 中转站/代理渠道是否存在 **暗中提示词注入 / 条件注入（A/B/C 单字探针）**、**模型换壳掉包（1–355 数字指纹）**、**静默降智**、**假缓存 / 掉缓存**、**暗中篡改指令或 Tools**、**假流式** 与 **输出 Token 虚报计费**。
+一个**零第三方依赖**（仅需 Node.js >= 18）、**API Key 零上传本机直测**的开源命令行工具，用来现场检测第三方 AI API 中转站/代理渠道是否存在 **暗中提示词注入 / 条件注入（A/B/C 单字探针）**、**模型换壳掉包（38 模型 1–355 数字指纹）**、**静默降智**、**假缓存 / 掉缓存**、**暗中篡改指令或 Tools**、**伪造 Anthropic Thinking 思考签名**、**阉割图片多模态**、**假流式** 与 **输出 Token 虚报计费**（内置思考模型豁免，绝不误杀诚实思考模型）。
 
 > **不想在本地跑脚本？**  
-> 可以直接使用免费、零落盘的在线检测版（完整 31 模型数字指纹库 + 10 秒 A/B/C 条件注入探针 + 鹈鹕骑自行车/斑马奔跑 SVG 实画降智对照 + 本地官方 Tokenizer 精确复算）并查看 370+ 家中转站实时监控榜单与每 3 小时价目异动雷达：  
+> 可以直接使用免费、零落盘的在线检测版（完整 38 模型数字指纹库 + 10 秒 A/B/C 条件注入探针 + 鹈鹕骑自行车/斑马奔跑 SVG 实画降智对照 + 本地官方 Tokenizer 精确复算）并查看 370+ 家中转站实时监控榜单与每 3 小时价目异动雷达：  
 > - 在线模型验真工具：**https://www.aiapipk.com/detect/?from=github**  
 > - 实时探针竞技场与全量目录：**https://www.aiapipk.com/?from=github**
 
@@ -17,21 +17,23 @@
 
 1. **Prompt Caching 掉缓**：在已完成的 4 轮深度审计中，高达 **65%（13/20）** 的第三方渠道在两轮完全相同的 2.5K+ 前缀上下文下实测缓存命中率为 **0%**——对重度依赖缓存的 Claude Code / Codex 用户来说，真实花费会被放大 5~10 倍。
 2. **暗中篡改上下文**：在 `/v1/responses` 回显对比中，实测捕获到渠道存在强塞系统指令（`instructions_injected`）和偷加工具定义（`tools_injected`）的现象。
-3. **模型换壳与降智**：用低成本或量化模型冒充旗舰型号，或通过假流式掩盖延迟。
+3. **模型换壳、假签名与降智**：用低成本或量化模型冒充旗舰型号、伪造或剥离 Anthropic Thinking 加密签名、静默丢弃图片多模态，或通过假流式掩盖延迟。
 
 本工具坚持 **0 外部 npm 依赖**，代码全部透明可读，方便你在使用临时测试 Key 前自己审计每一行代码。
 
 ---
 
-## 五大检测模块
+## 七大检测模块
 
-1. **10 秒 A/B/C 单字提示词注入探针（`inject`）**：连续发出「裸单字 `"a"`」→「单字 `"a"` + 极简 3 词 `system` + 模拟 Coding Agent `User-Agent`」→「再加 1 个最小 `ping_health` 工具」三组超低耗请求（`max_tokens=8`），对比 `input_tokens` 增量并结合 `/v1/responses` 回显 Diff，精准区分 `0 注入`、`微注入`、`条件注入`（裸 curl 放行、遇到 Agent 请求头才注入）与 `重度全局注入`，且已内置 Anthropic 官方工具约 300 Token 系统开销补偿，避免直连误报。
-2. **流式速度、元数据与指令防篡改（`stream`）**：实测真实 SSE TTFT 与 TPS，排查假流式整块吐出、`/v1/responses` 指令/Tools 回显篡改，以及输出 Token 明显虚报。
-3. **双轮真缓存命中实测（`cache`）**：发送两轮完全一致的 2.5K+ Token TypeScript 代码前缀（Anthropic 协议自动携带 `cache_control: ephemeral`），验证真实 `cache_read_input_tokens` / `cached_tokens` 命中率与第二轮 TTFT 降幅。
+1. **10 秒 A/B/C 单字提示词注入探针（`inject`）**：连续发出「裸单字 `"a"`」→「单字 `"a"` + 极简 3 词 `system` + 模拟 Coding Agent `User-Agent`」→「再加 1 个中性业务最小函数工具」三组超低耗请求（`max_tokens=8`），对比 `input_tokens` 增量并结合 `/v1/responses` 回显 Diff，精准区分 `0 注入`、`微注入`、`条件注入` 与 `重度全局注入`，且内置 Anthropic 官方工具约 300 Token 系统开销补偿，避免直连误报。
+2. **流式速度、16 渠道指纹识别与思考模型计费豁免（`stream`）**：实测真实 SSE TTFT 与 TPS，排查假流式与 `/v1/responses` 指令/Tools 篡改；从 35+ 安全白名单响应头零额外请求识别 **16 类常见上游渠道**（Cloudflare AI Gateway / OpenRouter / LiteLLM / New-API / One-API / AWS Bedrock / Google Vertex AI / Azure OpenAI / Anthropic 官方 / OpenAI 官方 / DeepSeek 官方 / 阿里云百炼 DashScope / 火山方舟 Ark / Groq / Together AI / SiliconFlow，纯信息佐证，`unknown` 绝不扣分）；支持提取 `reasoning_content`、`thinking_delta`、`signature_delta`、`reasoning_tokens`，对思考模型执行与服务端一致的输出倍率豁免（剔除已上报 `reasoning_tokens` 重算，未拆分但存在 thinking 内容/签名时 `< 8.0x` 豁免），彻底杜绝诚实思考模型误判虚报。
+3. **双轮真缓存命中实测（`cache`）**：从 4 套真实业务域动态生成两轮完全一致的 2.5K+ Token TypeScript 代码前缀（Anthropic 自动携带 `cache_control: ephemeral`），验证真实 `cache_read_input_tokens` / `cached_tokens` / `prompt_cache_hit_tokens` 命中率与第二轮 TTFT 降幅。
 4. **动态防背题逻辑推理（`logic`）**：实时随机生成双形态抽屉原理参数题，精准区分“最优策略解”与弱模型最容易掉入的“跳步陷阱解”。
-5. **1–355 数字分布指纹归因（`fingerprint`）**：连续采样 3 轮约 300 个 1..355 自由整数序列，使用 Hellinger + Ordered-block 干扰投影算法比对内置 18 款 GPT / Claude 参考库（如需完整 7 大家族 31 模型参考库，可直接使用在线版 [aiapipk.com/detect/](https://www.aiapipk.com/detect/)），识别跨家族或同家族掉包。
+5. **38 模型 1–355 数字分布指纹归因（`fingerprint`）**：连续采样 3 轮约 300 个 1..355 自由整数序列，自动剥离 `us.anthropic.`、`-v1:0`、`:thinking`、`[官转]` 等常见中转前后缀，使用对称 Hellinger + 干扰投影 Ordered-block（`w=0.4`、`beta=5.0`）、退化序列预检、4 组同家族近亲簇与未入库四重绝对拟合门控，离线比对内置 **7 大家族 38 款参考模型库**（GPT、Claude、DeepSeek、Gemini、Qwen、Kimi、GLM）。
+6. **Anthropic Thinking 签名加密往返验真（可选 `--verify-signature`）**：仅对 `anthropic` 协议生效。复用或采集 1 轮 `thinking + signature` 块后，追加 2 次极短续写（原样 vs 篡改 1 字符）：原样放行且篡改被拒判 `verified`（加密验真通过），篡改 1 字符仍返回 200 判 `tampered_accepted`（高危伪造/忽略签名），无签名自动 `skipped` 绝不误杀。
+7. **4 色轮换 64×64 纯色 PNG 多模态辨色（可选 `--multimodal`）**：用 Node 内置 `zlib.deflateSync` 零依赖动态生成 64×64 红/蓝/绿/黄纯色 PNG，支持 `openai-chat`、`openai-responses` 与 `anthropic` 三协议，实测视觉输入是否真正透传。
 
-同时支持 **OpenAI Chat（`/v1/chat/completions`）**、**OpenAI Responses（`/v1/responses`）** 和 **Anthropic Messages（`/v1/messages`）** 三种协议。
+同时支持 **OpenAI Chat（`/v1/chat/completions`，原生支持 GPT-5/6/o1/o3/o4 `max_completion_tokens` 与 HTTP 400 参数自动兼容重试且按需保留 `stream_options`）**、**OpenAI Responses（`/v1/responses`）** 和 **Anthropic Messages（`/v1/messages`）** 三种协议，并对 401/404/402/429/WAF 等前置异常做结构化错误分型与错误体密钥自动脱敏。
 
 ---
 
@@ -40,36 +42,64 @@
 需要 **Node.js >= 18**（零第三方依赖，支持 `npx` 一行直跑，也可克隆源码逐行审计后运行）：
 
 ```bash
-# 免安装一行直跑全套 5 项检测（会根据模型名自动推断协议）
+# 免安装一行直跑全套 5 项核心检测（自动归一化中转前缀并推断协议）
 npx llm-api-purity-check \
   --base-url https://api.example.com \
   --api-key sk-your-temp-test-key \
   --model claude-sonnet-4-5
 
-# 10 秒快检：只跑 A/B/C 单字提示词注入探针（花不到一厘钱）
+# 10 秒快检：只跑 A/B/C 单字提示词注入探针 + 流式/渠道检查（花不到一厘钱）
 npx llm-api-purity-check \
   --base-url https://api.example.com \
   --api-key sk-your-temp-test-key \
   --model claude-sonnet-4-5 \
-  --checks inject
+  --checks inject,stream
 
-# 仅检测 OpenAI /v1/responses 的注入、真缓存与指令篡改
+# Claude 深度验真 + Thinking 签名加密往返 + 64x64 多模态辨色
+npx llm-api-purity-check \
+  --base-url https://api.example.com \
+  --api-key sk-your-temp-test-key \
+  --model claude-opus-4-6 \
+  --verify-signature \
+  --multimodal
+
+# 仅检测 OpenAI /v1/responses 的注入、真缓存、指令篡改与多模态
 npx llm-api-purity-check \
   --base-url https://api.example.com \
   --api-key sk-your-temp-test-key \
   --model gpt-5 \
   --protocol openai-responses \
-  --checks inject,cache,stream
+  --checks inject,cache,stream \
+  --multimodal
 
-# 输出 JSON 报告（适合 CI/自动化巡检）
-npx llm-api-purity-check \
+# 通过环境变量传 Key 并输出 JSON 报告（适合 CI / Coding Agent 自动化巡检）
+LLM_API_KEY="sk-your-temp-test-key" npx llm-api-purity-check \
   --base-url https://api.example.com \
-  --api-key sk-your-temp-test-key \
   --model deepseek-chat \
   --json
 
-# 查看内置指纹库覆盖的参考模型
+# 查看内置离线指纹库覆盖的 38 款参考模型
 npx llm-api-purity-check --list-models
+```
+
+---
+
+## 一键安装到本地 Coding Agent（零传 Key 技能）
+
+将本仓库内置的 [`skills/aiapipk-check/SKILL.md`](./skills/aiapipk-check/SKILL.md) 放入你的 Agent Skills 目录，即可直接在对话里说“帮我测一下当前 API 中转站有没有掺水/注入”，Agent 会在你的本机直接调用 `npx llm-api-purity-check`——**全程 API Key 零上传、不回显明文**：
+
+```bash
+# Antigravity
+mkdir -p ~/.agents/skills/aiapipk-check && curl -fsSL https://raw.githubusercontent.com/yiios/llm-api-purity-check/main/skills/aiapipk-check/SKILL.md -o ~/.agents/skills/aiapipk-check/SKILL.md
+
+# Claude Code
+mkdir -p ~/.claude/skills/aiapipk-check && curl -fsSL https://raw.githubusercontent.com/yiios/llm-api-purity-check/main/skills/aiapipk-check/SKILL.md -o ~/.claude/skills/aiapipk-check/SKILL.md
+
+# Cursor
+mkdir -p ~/.cursor/skills/aiapipk-check && curl -fsSL https://raw.githubusercontent.com/yiios/llm-api-purity-check/main/skills/aiapipk-check/SKILL.md -o ~/.cursor/skills/aiapipk-check/SKILL.md
+
+# Codex CLI
+mkdir -p ~/.codex/skills/aiapipk-check && curl -fsSL https://raw.githubusercontent.com/yiios/llm-api-purity-check/main/skills/aiapipk-check/SKILL.md -o ~/.codex/skills/aiapipk-check/SKILL.md
 ```
 
 如果想先拉取源码逐行审计后再运行：
@@ -81,7 +111,7 @@ node bin/cli.mjs --base-url https://api.example.com --api-key sk-your-temp-test-
 npm test # 运行本地单元测试（无需联网与 Key）
 ```
 
-> 安全提示：建议始终使用低限额、可随时吊销的临时测试 Key，也可通过环境变量 `LLM_API_KEY` 传入。
+> 安全提示：建议始终使用低限额、可随时吊销的临时测试 Key，并优先通过环境变量 `LLM_API_KEY` 传入。
 
 ---
 
