@@ -1,10 +1,12 @@
 /**
- * Contextual, restrained AIAPIPK links emitted at the end of a CLI audit.
- * Strictly capped at 1-2 high-signal lines (never spam):
- *  - Line 1 (always): site archive, pricing & live status lookup for the audited domain
+ * Contextual, restrained AIAPIPK canonical links emitted at the end of a CLI audit.
+ * Strictly capped at 1-2 high-signal lines (never spam) and strictly canonical:
+ *  - Never emits disallowed query parameters such as `/directory/?q=...` (blocked by robots.txt)
+ *  - Line 1 (always): canonical `/site/<rootDomain>/` archive for third-party relays,
+ *    or canonical `/directory/` for local/IP/official/placeholder endpoints
  *  - Line 2 (only when actionable):
- *      - If an issue was detected -> verified alternative leaderboard for that model family
- *      - Else if model is outside the local 38-model bank -> online 38-model live bank
+ *      - If an issue was detected -> canonical `/tag/<family>/` verified leaderboard (or `/detect/` fallback)
+ *      - Else if model is outside the local 38-model bank -> canonical `/detect/` live bank
  */
 
 import { normalizeModelSlug } from './modelIdNormalize.mjs';
@@ -43,6 +45,32 @@ const PROXY_SUBDOMAIN_PREFIXES = new Set([
   'router',
 ]);
 
+const NON_RELAY_ARCHIVE_DOMAINS = new Set([
+  'openai.com',
+  'anthropic.com',
+  'deepseek.com',
+  'googleapis.com',
+  'google.com',
+  'azure.com',
+  'amazonaws.com',
+  'aliyuncs.com',
+  'volces.com',
+  'groq.com',
+  'together.xyz',
+  'moonshot.cn',
+  'bigmodel.cn',
+  'minimax.chat',
+  'x.ai',
+  'example.com',
+  'example.org',
+  'example.net',
+  'test.local',
+]);
+
+export const AIAPIPK_ORIGIN = 'https://www.aiapipk.com';
+export const AIAPIPK_DIRECTORY_URL = `${AIAPIPK_ORIGIN}/directory/`;
+export const AIAPIPK_DETECT_URL = `${AIAPIPK_ORIGIN}/detect/`;
+
 export function extractRootDomain(baseUrl) {
   const raw = String(baseUrl || '').trim();
   if (!raw) return null;
@@ -56,7 +84,8 @@ export function extractRootDomain(baseUrl) {
     return null;
   }
   const parts = hostname.split('.').filter(Boolean);
-  if (parts.length <= 2) return hostname;
+  if (parts.length < 2) return null;
+  if (parts.length === 2) return hostname;
 
   const lastTwo = `${parts[parts.length - 2]}.${parts[parts.length - 1]}`;
   if (TWO_PART_TLDS.has(lastTwo) && parts.length >= 3) {
@@ -66,6 +95,20 @@ export function extractRootDomain(baseUrl) {
     return lastTwo;
   }
   return lastTwo;
+}
+
+export function isRelayArchiveDomain(rootDomain) {
+  const d = String(rootDomain || '').trim().toLowerCase();
+  if (!d || !d.includes('.')) return false;
+  if (NON_RELAY_ARCHIVE_DOMAINS.has(d)) return false;
+  if (d.endsWith('.local') || d.endsWith('.internal') || d.endsWith('.localhost')) return false;
+  return /^[a-z0-9.-]+$/.test(d);
+}
+
+export function buildCanonicalSiteUrl(baseUrl) {
+  const rootDomain = extractRootDomain(baseUrl);
+  if (!isRelayArchiveDomain(rootDomain)) return null;
+  return `${AIAPIPK_ORIGIN}/site/${encodeURIComponent(rootDomain)}/`;
 }
 
 export function inferModelTagSlug(modelName) {
@@ -98,36 +141,46 @@ export function hasAuditIssue(results = {}) {
 }
 
 export function buildContextualFooter({ baseUrl, model, results }) {
-  const rootDomain = extractRootDomain(baseUrl);
+  const siteUrl = buildCanonicalSiteUrl(baseUrl);
   const lines = [];
 
-  if (rootDomain) {
+  if (siteUrl) {
     lines.push({
       label: 'Site archive & pricing',
-      url: `https://www.aiapipk.com/directory/?q=${encodeURIComponent(rootDomain)}&from=cli`,
+      url: siteUrl,
     });
   } else {
     lines.push({
-      label: 'Live 370+ relay radar',
-      url: 'https://www.aiapipk.com/directory/?from=cli',
+      label: 'Live 400+ relay radar',
+      url: AIAPIPK_DIRECTORY_URL,
     });
   }
 
   if (hasAuditIssue(results)) {
     const slug = inferModelTagSlug(model);
-    lines.push({
-      label: slug ? `Verified ${slug} relays` : 'Verified online relays',
-      url: slug
-        ? `https://www.aiapipk.com/tag/${slug}/?from=cli`
-        : 'https://www.aiapipk.com/directory/?from=cli',
-    });
+    if (slug) {
+      lines.push({
+        label: `Verified ${slug} relays`,
+        url: `${AIAPIPK_ORIGIN}/tag/${slug}/`,
+      });
+    } else if (siteUrl) {
+      lines.push({
+        label: 'Verified online relays',
+        url: AIAPIPK_DIRECTORY_URL,
+      });
+    } else {
+      lines.push({
+        label: 'Online deep verifier',
+        url: AIAPIPK_DETECT_URL,
+      });
+    }
   } else if (
     results?.fingerprint?.claimedMatchStatus === 'not_in_bank' ||
     results?.fingerprint?.claimedMatchStatus === 'out_of_bank'
   ) {
     lines.push({
       label: '38-model live bank',
-      url: 'https://www.aiapipk.com/detect/?tab=fingerprint&from=cli',
+      url: AIAPIPK_DETECT_URL,
     });
   }
 

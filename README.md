@@ -10,9 +10,9 @@
 A **zero-dependency** CLI tool to audit third-party LLM API proxies, gateways, and relays **100% locally (zero API key upload)** for **hidden/conditional prompt injection (10s A/B/C single-char probe)**, **model substitution (38-model 1–355 numerical fingerprinting)**, **silent downgrade**, **fake or broken Prompt Caching**, **instruction/tools tampering**, **Anthropic Thinking cryptographic signature forgery**, **multimodal image stripping**, **fake streaming**, and **output token billing inflation** (with thinking/reasoning-model exemption).
 
 > **Don't want to run scripts locally?**  
-> Use the free, zero-storage online web verifier (38-model reference bank + 10s A/B/C conditional injection probe + Pelican/Zebra SVG visual downgrade comparison + official local Tokenizer recount) and explore the live benchmark of **370+ AI API providers** at **AIAPIPK**:  
-> - Online Model & Cache Verifier: **https://www.aiapipk.com/detect/?from=github**  
-> - Live Probe Arena & Pricing Radar: **https://www.aiapipk.com/?from=github**
+> Use the free, zero-storage online web verifier (38-model reference bank + 10s A/B/C conditional injection probe + Pelican/Zebra SVG visual downgrade comparison + official local Tokenizer recount) and explore the live benchmark of **400+ AI API providers** at **AIAPIPK**:  
+> - Online Model & Cache Verifier: **https://www.aiapipk.com/detect/**  
+> - Live Probe Arena & Pricing Radar: **https://www.aiapipk.com/**
 
 ---
 
@@ -86,8 +86,33 @@ LLM_API_KEY="sk-your-temp-test-key" npx llm-api-purity-check \
   --model deepseek-chat \
   --json
 
+# Forum-ready Markdown report card (paste directly into Linux.do / V2EX / NodeSeek / GitHub Issues)
+LLM_API_KEY="sk-your-temp-test-key" npx llm-api-purity-check \
+  --base-url https://api.example.com \
+  --model claude-sonnet-4-5 \
+  --checks inject,stream,cache \
+  --markdown
+
 # List all 38 reference models bundled in the offline fingerprint bank
 npx llm-api-purity-check --list-models
+```
+
+#### Sample `--markdown` Output (Secret-Redacted, Ready to Paste)
+
+```markdown
+### 🔍 LLM API 纯净度实测报告 — `api.example.com`
+
+- **综合判定**：✅ 通过（本机实测纯净，未检出注入/降智/掉缓存）
+- **测试模型**：`claude-sonnet-4-5`（`anthropic`） · **上游线索**：Anthropic Official
+- **测试时间**：`2026-12-02 12:36 UTC` · **工具**：[`llm-api-purity-check`](https://github.com/yiios/llm-api-purity-check)（本机零传 Key）
+
+| 检测维度 | 状态 | 脱敏实测指标 |
+| :--- | :---: | :--- |
+| 提示词注入 (A/B/C) | ✅ 通过 | `zero` · bare `10` → agent `17` (+7) → tool `365` (+355) tok |
+| 流式与计费 | ✅ 通过 | TTFT `420ms` · `48.5 tok/s` · 响应模型 `claude-sonnet-4-5` |
+| Prompt Caching | ✅ 通过 | 命中率 `92%` · R2 `2480/2700` tok · TTFT `1120ms → 380ms` |
+
+> 🔗 [AIAPIPK 在线零安装复测](https://www.aiapipk.com/detect/) · [400+ 中转站实时目录](https://www.aiapipk.com/directory/)
 ```
 
 Prefer inspecting every line locally before running?
@@ -151,7 +176,7 @@ All tests use Node's built-in `node:test` runner and require zero network calls.
 | `/v1/responses` instruction & tools tamper diff | ✅ | ✅ |
 | Pelican / Zebra SVG visual downgrade side-by-side | — | ✅ |
 | Official BPE / Tiktoken exact output recount | Conservative upper-bound + thinking exemption | ✅ Exact Tokenizer |
-| Continuous 370+ provider liveness & 3h pricing radar | — | ✅ [aiapipk.com](https://www.aiapipk.com/) |
+| Continuous 400+ provider liveness & 3h pricing radar | — | ✅ [aiapipk.com](https://www.aiapipk.com/) |
 
 ---
 

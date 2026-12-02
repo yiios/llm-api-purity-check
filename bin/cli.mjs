@@ -14,12 +14,13 @@ import {
   runStreamAndTamperCheck,
 } from '../src/checks.mjs';
 import { buildContextualFooter } from '../src/links.mjs';
+import { formatMarkdownReport } from '../src/markdown.mjs';
 
 const HELP = `
 llm-api-purity-check — Audit third-party LLM API proxies for hidden prompt injection,
 model substitution, downgrade, fake Prompt Caching, instruction/tools tampering & token inflation.
 
-Online zero-install web verifier (38-model bank + SVG visual comparison + live 370+ provider benchmark):
+Online zero-install web verifier (38-model bank + SVG visual comparison + live 400+ provider benchmark):
   https://www.aiapipk.com/detect/  |  https://www.aiapipk.com/
 
 Usage:
@@ -34,12 +35,14 @@ Options:
   --rounds <n>           Number of 1-355 fingerprint sampling rounds (default: 3, range: 1-5)
   --verify-signature     Run optional Anthropic Thinking cryptographic signature roundtrip check
   --multimodal           Run optional 4-color rotating 64x64 solid PNG vision pass-through check
+  --markdown             Emit a forum-ready Markdown report card (Linux.do / V2EX / NodeSeek / GitHub Issue)
   --json                 Emit machine-readable JSON report to stdout
   --list-models          List reference models bundled in the 1-355 fingerprint bank
   -h, --help             Show this help message
 
 Examples:
   node bin/cli.mjs --base-url https://api.example.com --api-key sk-xxx --model claude-sonnet-4-5
+  node bin/cli.mjs --base-url https://api.example.com --api-key sk-xxx --model claude-sonnet-4-5 --checks inject,stream --markdown
   node bin/cli.mjs --base-url https://api.example.com --api-key sk-xxx --model claude-opus-4-6 --checks inject,stream --verify-signature
   node bin/cli.mjs --base-url https://api.example.com --api-key sk-xxx --model gpt-5 --protocol openai-responses --checks inject,cache,stream --multimodal
   node bin/cli.mjs --list-models
@@ -55,6 +58,7 @@ function parseArgs(argv) {
     rounds: 3,
     verifySignature: false,
     multimodal: false,
+    markdown: false,
     json: false,
     listModels: false,
     help: false,
@@ -63,6 +67,7 @@ function parseArgs(argv) {
     const a = argv[i];
     if (a === '-h' || a === '--help') opts.help = true;
     else if (a === '--json') opts.json = true;
+    else if (a === '--markdown') opts.markdown = true;
     else if (a === '--list-models') opts.listModels = true;
     else if (a === '--verify-signature') opts.verifySignature = true;
     else if (a === '--multimodal') opts.multimodal = true;
@@ -147,6 +152,11 @@ async function main() {
     process.exit(0);
   }
 
+  if (opts.json && opts.markdown) {
+    console.error('Error: --json and --markdown cannot be used together.');
+    process.exit(2);
+  }
+
   if (!opts.baseUrl || !opts.apiKey || !opts.model) {
     console.error('Error: --base-url, --api-key (or env var), and --model are required.\n');
     console.log(HELP.trim());
@@ -161,7 +171,7 @@ async function main() {
   if (opts.verifySignature) enabled.add('signature');
   if (opts.multimodal) enabled.add('multimodal');
 
-  const log = opts.json ? () => {} : (msg) => console.log(msg);
+  const log = opts.json || opts.markdown ? () => {} : (msg) => console.log(msg);
   log(`\nAIAPIPK llm-api-purity-check`);
   log(`Target   : ${opts.baseUrl}`);
   log(`Model    : ${opts.model} (${protocol})`);
@@ -296,6 +306,11 @@ async function main() {
 
   if (opts.json) {
     console.log(JSON.stringify(report, null, 2));
+    return;
+  }
+
+  if (opts.markdown) {
+    console.log(formatMarkdownReport(report));
     return;
   }
 

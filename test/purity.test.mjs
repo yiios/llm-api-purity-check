@@ -1309,6 +1309,7 @@ test('CLI --help, --list-models, and local SKILL.md are ready', () => {
   assert.ok(helpOut.includes('38-model bank'));
   assert.ok(helpOut.includes('--verify-signature'));
   assert.ok(helpOut.includes('--multimodal'));
+  assert.ok(helpOut.includes('--markdown'));
 
   const listOut = execFileSync(process.execPath, [CLI_PATH, '--list-models'], { encoding: 'utf-8' });
   assert.ok(listOut.includes('Bundled 1-355 Fingerprint Reference Bank (38 models)'));

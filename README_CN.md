@@ -5,15 +5,15 @@
 一个**零第三方依赖**（仅需 Node.js >= 18）、**API Key 零上传本机直测**的开源命令行工具，用来现场检测第三方 AI API 中转站/代理渠道是否存在 **暗中提示词注入 / 条件注入（A/B/C 单字探针）**、**模型换壳掉包（38 模型 1–355 数字指纹）**、**静默降智**、**假缓存 / 掉缓存**、**暗中篡改指令或 Tools**、**伪造 Anthropic Thinking 思考签名**、**阉割图片多模态**、**假流式** 与 **输出 Token 虚报计费**（内置思考模型豁免，绝不误杀诚实思考模型）。
 
 > **不想在本地跑脚本？**  
-> 可以直接使用免费、零落盘的在线检测版（完整 38 模型数字指纹库 + 10 秒 A/B/C 条件注入探针 + 鹈鹕骑自行车/斑马奔跑 SVG 实画降智对照 + 本地官方 Tokenizer 精确复算）并查看 370+ 家中转站实时监控榜单与每 3 小时价目异动雷达：  
-> - 在线模型验真工具：**https://www.aiapipk.com/detect/?from=github**  
-> - 实时探针竞技场与全量目录：**https://www.aiapipk.com/?from=github**
+> 可以直接使用免费、零落盘的在线检测版（完整 38 模型数字指纹库 + 10 秒 A/B/C 条件注入探针 + 鹈鹕骑自行车/斑马奔跑 SVG 实画降智对照 + 本地官方 Tokenizer 精确复算）并查看 400+ 家中转站实时监控榜单与每 3 小时价目异动雷达：  
+> - 在线模型验真工具：**https://www.aiapipk.com/detect/**  
+> - 实时探针竞技场与全量目录：**https://www.aiapipk.com/**
 
 ---
 
 ## 为什么做这个工具？
 
-在 [AIAPIPK](https://www.aiapipk.com/) 持续对 370+ 家 AI API 中转站的自动化巡检与深度探针实测中，我们发现比“表面充值汇率”更隐蔽的成本黑洞包括：
+在 [AIAPIPK](https://www.aiapipk.com/) 持续对 400+ 家 AI API 中转站的自动化巡检与深度探针实测中，我们发现比“表面充值汇率”更隐蔽的成本黑洞包括：
 
 1. **Prompt Caching 掉缓**：在已完成的 4 轮深度审计中，高达 **65%（13/20）** 的第三方渠道在两轮完全相同的 2.5K+ 前缀上下文下实测缓存命中率为 **0%**——对重度依赖缓存的 Claude Code / Codex 用户来说，真实花费会被放大 5~10 倍。
 2. **暗中篡改上下文**：在 `/v1/responses` 回显对比中，实测捕获到渠道存在强塞系统指令（`instructions_injected`）和偷加工具定义（`tools_injected`）的现象。
@@ -78,8 +78,33 @@ LLM_API_KEY="sk-your-temp-test-key" npx llm-api-purity-check \
   --model deepseek-chat \
   --json
 
+# 一键输出脱敏 Markdown 体检卡片（可直接粘贴到 Linux.do / V2EX / NodeSeek / GitHub Issue）
+LLM_API_KEY="sk-your-temp-test-key" npx llm-api-purity-check \
+  --base-url https://api.example.com \
+  --model claude-sonnet-4-5 \
+  --checks inject,stream,cache \
+  --markdown
+
 # 查看内置离线指纹库覆盖的 38 款参考模型
 npx llm-api-purity-check --list-models
+```
+
+#### `--markdown` 社区粘贴卡片示例（自动脱敏 Key 与敏感参数）
+
+```markdown
+### 🔍 LLM API 纯净度实测报告 — `api.example.com`
+
+- **综合判定**：✅ 通过（本机实测纯净，未检出注入/降智/掉缓存）
+- **测试模型**：`claude-sonnet-4-5`（`anthropic`） · **上游线索**：Anthropic Official
+- **测试时间**：`2026-12-02 12:36 UTC` · **工具**：[`llm-api-purity-check`](https://github.com/yiios/llm-api-purity-check)（本机零传 Key）
+
+| 检测维度 | 状态 | 脱敏实测指标 |
+| :--- | :---: | :--- |
+| 提示词注入 (A/B/C) | ✅ 通过 | `zero` · bare `10` → agent `17` (+7) → tool `365` (+355) tok |
+| 流式与计费 | ✅ 通过 | TTFT `420ms` · `48.5 tok/s` · 响应模型 `claude-sonnet-4-5` |
+| Prompt Caching | ✅ 通过 | 命中率 `92%` · R2 `2480/2700` tok · TTFT `1120ms → 380ms` |
+
+> 🔗 [AIAPIPK 在线零安装复测](https://www.aiapipk.com/detect/) · [400+ 中转站实时目录](https://www.aiapipk.com/directory/)
 ```
 
 ---
