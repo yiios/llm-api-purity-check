@@ -27,20 +27,21 @@ Follow these non-negotiable boundaries at all times:
 1. **Mode 1 — Default · Local Zero-Upload CLI (`npx -y llm-api-purity-check`)**:
    - All probe traffic travels **directly from the user's local machine** to the user-specified `--base-url`.
    - API keys are **never uploaded** to `aiapipk.com` or any third-party server.
-   - Always pass keys via child-process environment variables (`LLM_API_KEY`) rather than CLI flags when possible; **never echo plaintext API keys** in shell transcripts, markdown cards, or chat replies (mask as `sk-****...`).
+   - Always pass keys via child-process environment variables (`LLM_API_KEY`) rather than CLI flags when possible; **never echo plaintext API keys** in shell output, markdown cards, or chat replies (mask as `sk-****...`).
    - Always recommend a **low-limit, immediately revocable temporary test key**.
 
 2. **Mode 2 — Explicit Opt-In · AIAPIPK Online Full Suite (`/api/detect/suite`)**:
    - **HARD PROHIBITION**: **NEVER** automatically read, extract, or transmit ANY local environment variable or local config file credential (`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `OPENAI_API_KEY`, `LLM_API_KEY`, `~/.claude/settings.json`, `~/.codex/config.toml`, `.env`, etc.) to `aiapipk.com` or any remote service.
-   - **Browser-First Default**: Whenever the user wants the online visual/tokenizer suite, provide `https://www.aiapipk.com/detect/` first so they can submit a temporary key directly in their browser.
-   - **Three Mandatory Hard Gates for Direct Agent API Calls**: Only call `POST https://www.aiapipk.com/api/detect/suite` if **ALL THREE** conditions are explicitly satisfied in the current conversation:
+   - **NEVER** pass a temporary key in `curl -d '{"apiKey":"..."}'` CLI arguments (exposes secrets in `ps` and shell history); always construct JSON inside `node` via a temporary subprocess env var or stdin.
+   - **Browser-First Default**: Direct users to `https://www.aiapipk.com/detect/` first so they can submit a temporary key directly in their browser.
+   - **Three Mandatory Hard Gates for Direct Agent API Calls**: Only invoke `POST https://www.aiapipk.com/api/detect/suite` when **ALL THREE** conditions hold in the current conversation:
      1. **Explicit Online Instruction**: The user explicitly asks the Agent to run the online full suite via API;
-     2. **User-Pasted Temporary Key**: The user manually pastes a dedicated low-limit, revocable temporary test key specifically for this probe;
-     3. **Explicit Single-Probe Consent**: The user explicitly confirms sending that temporary test key to `https://www.aiapipk.com/api/detect/suite` for a single in-memory probe (server clears the key from memory immediately on completion, never persists keys to DB/logs, and redacts secrets from public reports).
-   - **Zero-Key Report Reading Exception**: Reading an existing public report URL (`https://www.aiapipk.com/detect/report/<jobId>`) via `GET https://www.aiapipk.com/api/detect/records/public/:jobId` requires **no API key** and is always safe.
+     2. **User-Pasted Temporary Key**: The user manually pastes a dedicated low-limit, revocable temporary test key for this probe;
+     3. **Explicit Single-Probe Consent**: The user explicitly confirms sending that temporary test key to `https://www.aiapipk.com/api/detect/suite` for a single in-memory probe (server clears memory immediately on completion, never persists keys to DB/logs, and redacts secrets from public reports).
+   - **Zero-Key Report Reading Exception**: Reading any `https://www.aiapipk.com/detect/report/<jobId>` link via `GET https://www.aiapipk.com/api/detect/records/public/:jobId` uses **zero API keys** and is always safe.
 
 3. **Mode 3 — Zero-Key Online Benchmark & Provider Lookup**:
-   - Uses **zero API keys**, reads **zero local files or environment variables**, and makes **read-only HTTPS `GET` requests** to public static/API endpoints only.
+   - Uses **zero API keys**, reads **zero local files or environment variables**, and makes **read-only HTTPS `GET` requests** to public endpoints only.
 
 ---
 
@@ -48,69 +49,58 @@ Follow these non-negotiable boundaries at all times:
 
 | User Intent | Mode | Key Handling |
 | :--- | :--- | :--- |
-| "Test my current/target relay for injection, fake cache, swap, downgrade, or signature forgery" | **Mode 1 (Default)** | Local-only via `npx -y llm-api-purity-check`; zero upload |
-| "Run the online full suite with Pelican/Zebra SVG comparison & exact tokenizer recount" | **Mode 2 (Opt-In)** | Link to `/detect/` first; API call ONLY after all 3 hard gates |
-| "Explain this report: `https://www.aiapipk.com/detect/report/suite_...`" | **Mode 2 (Read-Only)** | Zero key (`GET /api/detect/records/public/:jobId`) |
-| "Is `example.com` reliable? Recommend cheap transparent Claude/GPT relays. Who changed prices?" | **Mode 3 (Zero-Key)** | Zero key (`benchmark-summary.json` + `/site/:domain/timeline`) |
+| "Test my relay for injection, fake cache, swap, downgrade, or signature forgery" | **Mode 1 (Default)** | Local-only via `npx -y llm-api-purity-check`; zero upload |
+| "Run the online full suite (Pelican/Zebra SVG comparison + exact tokenizer recount)" | **Mode 2 (Opt-In)** | Link to `/detect/` first; API call ONLY after all 3 hard gates |
+| "Explain this report: `https://www.aiapipk.com/detect/report/<jobId>`" | **Mode 2 (Read-Only)** | Zero key (`GET /api/detect/records/public/:jobId`) |
+| "Is `example.com` reliable? Recommend cheap transparent relays. Who changed prices?" | **Mode 3 (Zero-Key)** | Zero key (`benchmark-summary.json` + `/api/arena/site/:domain` + `/timeline`) |
 
 ---
 
 ## Mode 1 (Default): Offline / Local Zero-Upload CLI
 
-Requires **Node.js >= 18** (`llm-api-purity-check` has **zero npm dependencies**). Prefer `--json` for structured parsing or `--markdown` when the user wants a secret-redacted card ready to paste into forums/issues.
+Requires **Node.js >= 18** (`llm-api-purity-check` has **zero npm dependencies**). Prefer `--json` for structured parsing or `--markdown` (`v1.4.0+`) for a secret-redacted forum card.
 
 ### Step 1 — Gather Target Parameters Safely
 
-Obtain `--base-url` and `--model` (plus `--protocol` if probing OpenAI `/v1/responses`; otherwise protocol is auto-inferred and common relay affixes such as `us.anthropic.`, `-v1:0`, `:thinking`, `[官转]` are auto-normalized).
-
-- Ask the user for a **temporary test key** (or, ONLY if the user explicitly asks to test their own local client setup strictly locally in Mode 1, reference the existing shell variable directly inside the local subprocess without printing or sending it anywhere outside `--base-url`).
-- **Never** print or log the key value.
+Obtain `--base-url` and `--model` (append `--protocol openai-responses` for `/v1/responses` or Codex relays; otherwise protocol is auto-inferred and common affixes like `us.anthropic.`, `-v1:0`, `:thinking`, `[官转]` are normalized automatically). Ask for a **temporary test key** — or, ONLY when the user explicitly asks to audit their own local client setup strictly locally in Mode 1, forward the existing local env var directly inside the local subprocess without printing it.
 
 ### Step 2 — Run Tiered Local Probes (Lowest Cost First)
 
 ```bash
 # 1. 10-second quick check (~sub-cent): A/B/C single-char prompt-injection + streaming/16-channel check
 LLM_API_KEY="$TARGET_KEY" npx -y llm-api-purity-check \
-  --base-url "$TARGET_BASE_URL" \
-  --model "$TARGET_MODEL" \
-  --checks inject,stream \
-  --json
+  --base-url "$TARGET_BASE_URL" --model "$TARGET_MODEL" \
+  --checks inject,stream --json
 
-# 2. Full 5-check local audit: inject + stream/billing + 2-round Prompt Caching + anti-downgrade logic + 38-model fingerprint
+# 2. Full 5-check local audit: inject + stream/billing + 2-round Prompt Caching + logic + 38-model fingerprint
 LLM_API_KEY="$TARGET_KEY" npx -y llm-api-purity-check \
-  --base-url "$TARGET_BASE_URL" \
-  --model "$TARGET_MODEL" \
-  --checks inject,stream,cache,logic,fingerprint \
-  --rounds 3 \
-  --json
+  --base-url "$TARGET_BASE_URL" --model "$TARGET_MODEL" \
+  --checks inject,stream,cache,logic,fingerprint --rounds 3 --json
 
-# 3. Advanced opt-in checks: Anthropic Thinking cryptographic signature roundtrip + 4-color 64x64 PNG multimodal vision
+# 3. Advanced opt-in checks: Anthropic Thinking signature roundtrip + 4-color 64x64 PNG multimodal vision
 LLM_API_KEY="$TARGET_KEY" npx -y llm-api-purity-check \
-  --base-url "$TARGET_BASE_URL" \
-  --model "$TARGET_MODEL" \
-  --verify-signature \
-  --multimodal \
-  --json
+  --base-url "$TARGET_BASE_URL" --model "$TARGET_MODEL" \
+  --verify-signature --multimodal --json
 
-# 4. Secret-redacted Markdown report card (mutually exclusive with --json)
+# 4. Secret-redacted Markdown report card (CLI v1.4.0+, mutually exclusive with --json)
 LLM_API_KEY="$TARGET_KEY" npx -y llm-api-purity-check \
-  --base-url "$TARGET_BASE_URL" \
-  --model "$TARGET_MODEL" \
-  --checks inject,stream,cache \
-  --markdown
+  --base-url "$TARGET_BASE_URL" --model "$TARGET_MODEL" \
+  --checks inject,stream,cache --markdown
 
 # List all 38 bundled reference models (zero network calls)
 npx -y llm-api-purity-check --list-models
 ```
 
-> Append `--protocol openai-responses` when auditing `/v1/responses` endpoints (e.g., Codex relays).
+**Version & npm Registry Compatibility**:
+- `--markdown` requires **CLI `v1.4.0+`**. If `npx -y llm-api-purity-check ... --markdown` fails with `Unknown option: --markdown` (e.g., npm still serves `1.3.0` or local cache is stale), either re-run with `--json` and format the equivalent secret-redacted Markdown card directly, or use `npx -y github:yiios/llm-api-purity-check ... --markdown`.
+- If a corporate/CN npm mirror stalls or fails (`E401` / `ETIMEDOUT` / `E404`), retry with `npx --registry=https://registry.npmjs.org/ -y llm-api-purity-check ...` or `npx -y github:yiios/llm-api-purity-check ...`.
 
 ### Step 3 — Interpret Results Without False Positives
 
-- **Separate preflight errors (`status === "error"`) from cheating**: `auth_error` (401/403), `model_not_found` (404/no channel), `quota_exhausted` (402/insufficient balance), `rate_limited` (429/529), and `waf_blocked` (Cloudflare/WAF) are connectivity/configuration issues — **never** label them as model fraud.
-- **Respect thinking-model billing exemption**: If `results.stream.thinkingExempt === true`, explain that honest reasoning tokens were exempted; only flag inflation when `billingInflationSuspect === true`.
-- **Respect neutral metadata**: `upstreamChannel.channel === "unknown"` and `results.signature.verdict === "skipped"` carry **zero penalty**.
-- For full JSON field definitions, verdict rules, and bilingual reporting guidance, read `references/cli-and-interpretation.md` (and `references/zh-guide.md` for Chinese output terminology).
+- **Separate preflight errors (`status === "error"`) from cheating**: `auth_error` (401/403), `model_not_found` (404/no channel), `quota_exhausted` (402), `rate_limited` (429/529), `waf_blocked`, `bad_request`, `server_error`, and `request_error` (network/DNS) are connectivity/config issues — **never** label them as fraud.
+- **Respect thinking-model billing exemption**: If `results.stream.thinkingExempt === true`, state that honest reasoning tokens were exempted; only flag inflation when `billingInflationSuspect === true`.
+- **Respect neutral metadata**: `upstreamChannel.channel === "unknown"`, `results.signature.verdict === "skipped"`, and `results.fingerprint.claimedMatchStatus === "not_in_bank"` / `"low_confidence"` carry **zero red-card penalty**.
+- See `references/cli-and-interpretation.md` for full JSON fields & Markdown fallback card layout.
 
 ---
 
@@ -118,63 +108,86 @@ npx -y llm-api-purity-check --list-models
 
 ### Four Exclusive Online Capabilities (Beyond Local CLI)
 
-1. **Pelican / Zebra 2D SVG Visual Downgrade Comparison**: Side-by-side visual comparison against official model reference drawings and known degraded baselines.
-2. **Exact Official Tokenizer Output Recount**: Server-side official BPE/Tiktoken token recount (more precise than the CLI's conservative upper-bound heuristic).
-3. **Dual Anti-Backtest Reasoning Guard**: Runs both the classic Candy pigeonhole puzzle and a randomized Dynamic anti-memorization puzzle to flag relays gaming well-known test prompts (`suspectedBacktestCheat`).
-4. **Permanent De-Identified Public Report Page**: Generates a shareable snapshot at `https://www.aiapipk.com/detect/report/<jobId>` containing host and evidence metrics with **zero API key stored**.
+1. **Pelican / Zebra 2D SVG Visual Downgrade Comparison**: Official side-by-side drawing comparison.
+2. **Exact Official Tokenizer Output Recount**: Server-side BPE/Tiktoken recount.
+3. **Dual Anti-Backtest Reasoning Guard**: Classic Candy + randomized Dynamic puzzle (`suspectedBacktestCheat`).
+4. **Permanent De-Identified Public Report Page**: Shareable snapshot at `https://www.aiapipk.com/detect/report/<jobId>` (**zero API key stored**).
 
-### Default Flow: Browser Verification
+### Default Flow: Browser-First + Short Friendly Confirmation
 
-Unless all three hard gates above are explicitly met, direct the user to run the online suite in their browser with a disposable test key:
+Offer `https://www.aiapipk.com/detect/` first. If the user wants the Agent to submit via API instead, keep the gate check **brief and friendly** (never a scary legal wall):
 
-- Online verifier: `https://www.aiapipk.com/detect/`
+> **EN template**: *"You can run the online visual & tokenizer suite directly in your browser at `https://www.aiapipk.com/detect/`. If you'd like me to submit and track it for you here, I won't read any local env/config keys — just paste a **low-limit, revocable temporary test key** and confirm sending it once to `https://www.aiapipk.com/api/detect/suite` (held in memory only and cleared immediately after)."*
+> **ZH template**: see `references/zh-guide.md`.
 
 ### Opt-In API Flow (ONLY After Passing All 3 Hard Gates)
 
-Before running the API call, verify all three gates are explicitly confirmed by the user. Then:
-
-1. **Start Suite (`POST https://www.aiapipk.com/api/detect/suite`)**:
-   - Headers: `Content-Type: application/json` (optional `X-Detect-Client` >= 8 chars).
-   - Body: `{ "baseUrl", "apiKey", "modelName", "protocol": "auto", "tier": "quick", "publishDrawing": true }`.
-     - `protocol`: `"auto"` | `"openai_chat"` | `"openai_responses"` | `"anthropic_messages"`.
-     - `tier`: `"quick"` (default) | `"standard"`.
-     - `effort`: suite runs locked at `"high"` for fair cross-site comparability.
-     - `publishDrawing`: boolean (default `true`; set `false` to omit SVG preview from public records).
-   - Returns HTTP `202` with `{ jobId, accessToken, snapshot }` (`jobId` begins with `suite_`).
-   - Limits: **20 starts/hour per IP** (`429`), **1 active suite per client/IP** (`400`), **12 global concurrent jobs** (`400`).
-
-2. **Poll Job (`GET https://www.aiapipk.com/api/detect/jobs/:jobId`)**:
-   - Required header: `X-Detect-Token: <accessToken>` (in-memory job retained for **30 minutes**).
-   - Poll every **3–5 seconds** until `status === "completed"` or `status === "failed"` (objective verdict is ready as soon as `suite.objectiveReady === true` while the Pelican 2D SVG finishes asynchronously).
-   - Share the clean public report URL once completed: `https://www.aiapipk.com/detect/report/<jobId>`.
+1. **Start Suite (`POST https://www.aiapipk.com/api/detect/suite`)** + **Poll (`GET https://www.aiapipk.com/api/detect/jobs/:jobId` with `X-Detect-Token`)**:
+   - **Never** use `curl -d '{"apiKey":...}'`. Use the safe, zero-dependency `node` submit+poll script in `references/online-api.md` (reads temporary key from `TEMP_DETECT_KEY` env var / stdin, holds `accessToken` in memory only, never prints either secret).
+   - **Polling & Progress UX**: Online suites typically take **30–90 seconds** (occasionally up to 180s if drawing is slow). Poll every **5 seconds** up to **180 seconds**, share brief progress updates, and note that objective verdicts are ready as soon as `suite.objectiveReady === true` while the Pelican 2D SVG completes.
+   - **Graceful `429` Fallback**: Limits are **20 starts/hour per IP** (`429`), **1 active suite per client/IP**, **12 global concurrent jobs**. If `429` triggers, politely explain the hourly limit and offer to run **Mode 1 local CLI** immediately instead.
+   - Once finished, share the clean public report URL: `https://www.aiapipk.com/detect/report/<jobId>`.
 
 ### Zero-Key Public Report Reader (Always Allowed)
 
-When a user pastes any `https://www.aiapipk.com/detect/report/<jobId>` link (`suite_*`, `fp_*`, or `iq_*`):
+For any pasted `https://www.aiapipk.com/detect/report/<jobId>` (`suite_*`, `fp_*`, or `iq_*`), fetch `GET https://www.aiapipk.com/api/detect/records/public/<jobId>` via zero-dependency `node -e` (no `jq` required; strips raw `svgPreview` before printing):
 
-- Fetch `GET https://www.aiapipk.com/api/detect/records/public/<jobId>` (no API key required; append `?download=1` for an exportable evidence bundle).
-- Summarize `record.verdict`, `record.verdictLabel`, `record.verdictSummary`, `record.injectionTier`, `record.matchStatus` / `record.attributionModel`, `record.suspectedBacktestCheat`, `record.redFlags`, `record.warnings`, and `speedPercentiles`.
+```bash
+JOB_ID="<jobId>" node -e '
+(async () => {
+  const r = await fetch(`https://www.aiapipk.com/api/detect/records/public/${encodeURIComponent(process.env.JOB_ID.trim())}`);
+  if (!r.ok) { console.error("HTTP", r.status, await r.text()); process.exit(1); }
+  const d = await r.json();
+  if (d.record) delete d.record.svgPreview;
+  console.log(JSON.stringify(d, null, 2));
+})().catch(e => { console.error(e.message); process.exit(1); });
+'
+```
 
-For complete request/response schemas and error codes, read `references/online-api.md`.
+Branch cleanly on `data.kind` (field names differ by kind — full schemas in `references/online-api.md`):
+- `suite`: `record.verdict`, `verdictLabel`, `verdictSummary`, `injectionTier`, `matchStatus`/`attributionModel`, `candyOutcome`/`dynamicOutcome`/`suspectedBacktestCheat`, `drawingOutcome`, `redFlags`, `warnings`, `speedPercentiles`.
+- `fingerprint`: `record.score`, `verdict`, `verdictLabel`, `matchStatus`/`attributionModel`, `avgTtftMs`, `avgTps`, `maxOutputRatio`, `redFlags`, `warnings`, `speedPercentiles`.
+- `iq`: `record.kind` (`reasoning` | `drawing`), `questionId`, `okCount`/`plannedRuns`, `wrongCount`, `errorCount`, `runDots`, `verdict`, `officialCompareLabel`, `officialRatioPct`, `svgBytes`, `elementCount` (note: `iq` has no `verdictLabel`, `redFlags`, or `speedPercentiles`).
 
 ---
 
 ## Mode 3 (Zero-Key): Online Benchmark & Provider Lookup
 
-Use Mode 3 whenever a user asks about provider trustworthiness, transparent pricing recommendations, or recent price hikes/drops — **no API key needed**:
+Always use **zero-dependency `node -e` (native `fetch`, Node >= 18)** — **never rely on `jq`** (often not installed) and avoid raw `curl` dumps (responses are 70–90 KB).
 
-1. **Global Benchmark Snapshot (412+ Providers, Top 50 Multipliers, Latest 30 Pricing Changes)**:
-   - Fetch `GET https://www.aiapipk.com/data/benchmark-summary.json`.
-   - Use `stats` (total/online/offline counts & 7-day pricing churn), `topSites` (Top 50 ranked relays with `domain`, `name`, `status`, `rmbPerUsd`, `keyVerified`, `frontier.officialMultiplierText`, `probe.availability24h`, `probe.bestVerdictLabel`), and `recentChanges` (latest 30 `model_added`, price hikes/drops with `oldValue`, `newValue`, `deltaPct`).
-2. **Per-Domain Historical Verdict Heatmap**:
-   - Fetch `GET https://www.aiapipk.com/api/detect/site/<domain>/timeline?limit=20` (clean root domain without `www.`).
-   - Summarize `totalValidRecords` and per-model `passCount` / `suspectCount` / `failCount` / `latestVerdict` across `models[]`.
-3. **Canonical Links in Answers**:
-   - Link each referenced relay to its clean archive page: `https://www.aiapipk.com/site/<domain>/`.
-   - Offer `https://www.aiapipk.com/detect/` (or Mode 1 local CLI) if the user wants to run a fresh live check.
-   - **Never** append query parameters such as `?q=` or `?from=` to AIAPIPK links.
+1. **Global Benchmark, Top 50 Multipliers & Latest 30 Pricing Changes** (`GET https://www.aiapipk.com/data/benchmark-summary.json`):
+   ```bash
+   node -e '
+   (async () => {
+     const b = await fetch("https://www.aiapipk.com/data/benchmark-summary.json").then(r => r.json());
+     console.log(JSON.stringify({
+       updatedAt: b.updatedAt, stats: b.stats,
+       top15: (b.topSites || []).slice(0, 15).map(s => ({
+         rank: s.rank, domain: s.domain, name: s.name, status: s.status,
+         rmbPerUsd: s.rmbPerUsd, keyVerified: s.keyVerified,
+         multiplier: s.frontier?.officialMultiplierText, primaryModel: s.frontier?.primaryModel,
+         avail24h: s.probe?.availability24h ?? null, verdict: s.probe?.bestVerdictLabel ?? null
+       })),
+       priceMoves: (b.recentChanges || []).filter(c => c.deltaPct != null).slice(0, 12)
+     }, null, 2));
+   })().catch(e => { console.error(e.message); process.exit(1); });
+   '
+   ```
+2. **Single Provider Lookup Across ALL 415+ Relays (Avoids False "Unlisted" for #51–415!)**:
+   - `benchmark-summary.json` only lists Top 50, and `/api/detect/site/<domain>/timeline` returns `totalValidRecords: 0` for both indexed providers with no tests yet AND unlisted domains.
+   - Always query **both** `GET https://www.aiapipk.com/api/arena/site/<domain>` (full profile, health, pricing groups, `frontierSummary.primaryPrice`, cache-assassin warnings, live probes) **and** `GET https://www.aiapipk.com/api/detect/site/<domain>/timeline?limit=20` (see combined zero-`jq` snippet in `references/online-api.md`).
+   - Treat a domain as **indexed** whenever `arena.candidate` exists, `arena.groups.length > 0`, `timeline.totalValidRecords > 0`, or it appears in `topSites`. Link `https://www.aiapipk.com/site/<domain>/`; if genuinely unlisted, link `https://www.aiapipk.com/directory/` and offer Mode 1 local CLI / `https://www.aiapipk.com/detect/`.
+3. **Clean Canonical Links**: Never append `?q=`, `?from=`, or `utm_*` parameters to AIAPIPK URLs.
 
-See `references/online-api.md` for exact JSON field definitions.
+---
+
+## Response Format & UX Standards
+
+Never dump raw JSON or raw SVG to the user. Structure every final reply so the verdict is scannable in 3 seconds:
+
+1. **One-line Verdict Header**: `🟢 Pass` / `🟡 Needs Review` / `🔴 High Risk` / `⛔ Preflight Error` (in the user's language).
+2. **Compact Evidence Table**: `Dimension | Status | Measured Metric | Plain-Language Meaning` (translate metrics into real impact, e.g., *"0% cache hit → Coding Agent bills can jump 5x–10x"*).
+3. **Clear Next Step (1–2 bullets)**: Remind user to revoke their temporary test key if one was used, plus the most relevant clean link (`/site/<domain>/`, `/detect/`, or `/directory/`).
 
 ---
 
@@ -186,6 +199,6 @@ See `references/online-api.md` for exact JSON field definitions.
 - Open-Source CLI & Skill Repository: https://github.com/yiios/llm-api-purity-check
 
 Bundled reference docs in this skill directory:
-- `references/online-api.md` — Exact verified schemas, headers, rate limits, and responses for Modes 2 & 3.
-- `references/cli-and-interpretation.md` — Mode 1 CLI flags, JSON field guide, and false-positive prevention rules.
-- `references/zh-guide.md` — 中文速查与报告解读参考（三层安全分档、常见中文触发场景与话术）。
+- `references/online-api.md` — Verified schemas, safe zero-`jq` `node -e` scripts, polling/429 handling, and Modes 2 & 3 contracts.
+- `references/cli-and-interpretation.md` — Mode 1 CLI flags, version/registry fallbacks, JSON field guide, and Markdown fallback card template.
+- `references/zh-guide.md` — 中文速查、友好确认话术与中文报告展示模板。

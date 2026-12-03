@@ -1,6 +1,6 @@
 # Mode 1 CLI Reference & JSON Interpretation Guide
 
-Detailed flag reference and interpretation rules for `npx -y llm-api-purity-check` (Mode 1 · Local Zero-Upload CLI).
+Detailed flag reference, version/registry troubleshooting, and interpretation rules for `npx -y llm-api-purity-check` (Mode 1 · Local Zero-Upload CLI).
 
 ---
 
@@ -10,15 +10,35 @@ Detailed flag reference and interpretation rules for `npx -y llm-api-purity-chec
 | :--- | :--- |
 | `--base-url <url>` | Target API base URL (e.g. `https://api.example.com` or `https://api.example.com/v1`). |
 | `--api-key <key>` | Temporary test API key. Prefer passing via `LLM_API_KEY` env var to avoid shell history exposure. |
-| `--model <name>` | Claimed model ID. Relay affixes (`us.anthropic.`, `-v1:0`, `:thinking`, `[官转]`) are normalized automatically. |
-| `--protocol <type>` | `openai-chat` \| `openai-responses` \| `anthropic` (auto-inferred if omitted; specify `openai-responses` for `/v1/responses`). |
+| `--model <name>` | Claimed model name. Relay affixes (`us.anthropic.`, `-v1:0`, `:thinking`, `[官转]`) are normalized automatically. |
+| `--protocol <type>` | `openai-chat` \| `openai-responses` \| `anthropic` (auto-inferred if omitted; specify `openai-responses` for `/v1/responses` or Codex relays). |
 | `--checks <list>` | Comma-separated: `inject,stream,cache,logic,fingerprint,signature,multimodal` (default: `inject,stream,cache,logic,fingerprint`). |
 | `--rounds <n>` | Number of 1–355 numerical fingerprint rounds (default: `3`, range `1–5`). |
 | `--verify-signature` | Enable optional Anthropic Thinking cryptographic signature roundtrip check (`anthropic` protocol only). |
 | `--multimodal` | Enable optional 4-color rotating 64x64 solid PNG vision pass-through check (all 3 protocols). |
 | `--json` | Emit structured JSON report to stdout (mutually exclusive with `--markdown`). |
-| `--markdown` | Emit secret-redacted forum-ready Markdown report card to stdout (mutually exclusive with `--json`). |
+| `--markdown` | Emit secret-redacted forum-ready Markdown report card (**requires CLI `v1.4.0+`**; mutually exclusive with `--json`). |
 | `--list-models` | Print the 38 bundled reference models in the offline fingerprint bank (zero network calls). |
+
+---
+
+## CLI Version & npm Registry Troubleshooting
+
+1. **`--markdown` fails with `Fatal: Unknown option: --markdown`**:
+   - Cause: The npm registry (or local `npx` cache) resolved `llm-api-purity-check@1.3.0`, whereas `--markdown` was added in **`v1.4.0`**.
+   - **Recommended fallback A (fastest, works on `1.3.0` and `1.4.0+`)**: Re-run with `--json` and render the exact secret-redacted Markdown card yourself using the template at the bottom of this file.
+   - **Recommended fallback B**: Run directly from GitHub (`v1.4.0+`):
+     ```bash
+     LLM_API_KEY="$TARGET_KEY" npx -y github:yiios/llm-api-purity-check \
+       --base-url "$TARGET_BASE_URL" --model "$TARGET_MODEL" --checks inject,stream,cache --markdown
+     ```
+2. **Corporate or China npm mirror stalls / returns `E401` / `E404` / `ETIMEDOUT`**:
+   - Retry against the public npm registry explicitly:
+     ```bash
+     LLM_API_KEY="$TARGET_KEY" npx --registry=https://registry.npmjs.org/ -y llm-api-purity-check \
+       --base-url "$TARGET_BASE_URL" --model "$TARGET_MODEL" --checks inject,stream --json
+     ```
+   - Or run directly via `npx -y github:yiios/llm-api-purity-check ...`.
 
 ---
 
@@ -45,6 +65,9 @@ Detailed flag reference and interpretation rules for `npx -y llm-api-purity-chec
 | `quota_exhausted` | HTTP 402 / insufficient balance | Top up small test credit on the temporary key. |
 | `rate_limited` | HTTP 429/529 upstream throttling or overload | Wait 15–60s and retry. |
 | `waf_blocked` | Cloudflare / WAF challenge or redirect block | Confirm the API domain (not web dashboard domain) or retry from a clean IP. |
+| `bad_request` | HTTP 400/422 invalid request parameter | Verify `--protocol` matches the endpoint (e.g. `openai-responses` vs `openai-chat`). |
+| `server_error` | HTTP 5xx upstream gateway error | Upstream instability or maintenance; retry later. |
+| `request_error` / `http_error` | Network timeout, DNS failure, TLS error, or refused connection | Check `--base-url` reachability, local proxy/VPN, or port. |
 
 ### 2. Core & Optional Audit Dimensions
 
@@ -61,7 +84,7 @@ Detailed flag reference and interpretation rules for `npx -y llm-api-purity-chec
   - **Thinking-model exemption**: If `thinkingExempt === true` (reported `reasoningTokens` subtracted, or genuine `thinkingChars` / signature present with ratio `< 8.0x`), state clearly that reasoning consumption was exempted rather than flagged. Only report inflation if `billingInflationSuspect === true`.
 - **Two-Round Real Prompt Caching (`results.cache`)**:
   - `cacheHitRate >= 0.6` (`pass`): Genuine caching active; note Round-1 vs Round-2 TTFT drop.
-  - `0%` (`warn`/`fail`): Missing or fake Prompt Caching — warns that Coding Agent sessions may cost **5x–10x more** than headline rates suggest.
+  - `0%` (`fail`): Missing or fake Prompt Caching — warns that Coding Agent sessions may cost **5x–10x more** than headline rates suggest.
 - **Dynamic Anti-Downgrade Logic (`results.logic`)**:
   - Compare `parsed` against `expected`. If `hitTrap === true`, note the model fell into the classic skip-step trap typical of downgraded/weaker models.
 - **38-Model 1–355 Numerical Fingerprinting (`results.fingerprint`)**:
@@ -79,7 +102,26 @@ Detailed flag reference and interpretation rules for `npx -y llm-api-purity-chec
   - `fail`: Wrong color or dropped image attachment.
   - `warn` (`vision_unsupported`): Model explicitly reports no vision support.
 
-### 3. Actionable Next Steps
+---
 
-- **All passed**: Concisely confirm the endpoint tested clean locally and suggest periodic re-checks.
-- **Issues detected**: List concrete measured metrics in severity order, link the clean site archive `https://www.aiapipk.com/site/<root-domain>/` (for third-party relay domains only; omit for localhost/IP/official hosts), and mention `https://www.aiapipk.com/detect/` if the user wants browser-based Pelican/Zebra SVG visual comparison or exact official tokenizer recount.
+## Secret-Redacted Markdown Fallback Card Template (For CLI `1.3.0` `--json`)
+
+When the user wants a forum-ready card and `--markdown` is unavailable (CLI `1.3.0`), render `--json` into this exact secret-redacted card (strip any URL query params/credentials and never include API keys):
+
+```markdown
+### 🔍 LLM API 纯净度实测报告 — `<target-host>`
+
+- **综合判定**：✅ 通过 / ⚠️ 存在提醒 / ❌ 检出异常 / ⛔ 前置异常
+- **测试模型**：`<model>`（`<protocol>`） · **上游线索**：`<upstreamChannel.label>`
+- **测试时间**：`<YYYY-MM-DD HH:mm UTC>` · **工具**：[`llm-api-purity-check`](https://github.com/yiios/llm-api-purity-check)（本机零传 Key）
+
+| 检测维度 | 状态 | 脱敏实测指标 |
+| :--- | :---: | :--- |
+| 提示词注入 (A/B/C) | ✅ / ⚠️ / ❌ | `<tier>` · bare `<bare>` → agent `<agent>` (`<deltaAgent>`) → tool `<tool>` (`<deltaTool>`) tok |
+| 流式与计费 | ✅ / ⚠️ / ❌ | TTFT `<ttftMs>ms` · `<tps> tok/s` · 响应模型 `<responseModel>` |
+| Prompt Caching | ✅ / ⚠️ / ❌ | 命中率 `<pct>%` · R2 `<cached>/<input>` tok · TTFT `<r1>ms → <r2>ms` |
+
+> 🔗 [<root-domain> 历史状态与价目档案](https://www.aiapipk.com/site/<root-domain>/) · [AIAPIPK 在线零安装复测](https://www.aiapipk.com/detect/) · [400+ 中转站实时目录](https://www.aiapipk.com/directory/)
+```
+
+*(Omit the `/site/<root-domain>/` link for localhost, IP addresses, or official provider hosts.)*

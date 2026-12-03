@@ -19,9 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----
-Third-Party Notice:
-The bundled 1-355 numerical reference bank (`data/bank.generated.json`) and
-Hellinger + Ordered-block statistical attribution method build on MIT-licensed
-open-source work by xqy2006/ModelTrace and kiss-kedaya/chanshui.

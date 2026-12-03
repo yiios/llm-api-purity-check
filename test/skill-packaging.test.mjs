@@ -204,6 +204,9 @@ test('all skill, manifest, and README files contain zero prohibited URL params a
     MARKETPLACE_JSON_PATH,
     path.join(ROOT, 'README.md'),
     path.join(ROOT, 'README_CN.md'),
+    path.join(ROOT, 'SECURITY.md'),
+    path.join(ROOT, 'NOTICE'),
+    path.join(ROOT, 'LICENSE'),
     PACKAGE_JSON_PATH,
   ];
 
@@ -244,4 +247,69 @@ test('README.md and README_CN.md document three-tier skill modes and multi-ecosy
       `${file} missing 2026 community audit report link`
     );
   }
+});
+
+test('SKILL.md and references enforce real-world QA hardening (zero jq, version/mirror fallback, non-Top-50 lookup, safe Mode 2 script, kind-aware reports)', () => {
+  const skillText = fs.readFileSync(SKILL_PATH, 'utf-8');
+  const apiRef = fs.readFileSync(path.join(SKILL_DIR, 'references/online-api.md'), 'utf-8');
+  const cliRef = fs.readFileSync(path.join(SKILL_DIR, 'references/cli-and-interpretation.md'), 'utf-8');
+  const zhRef = fs.readFileSync(path.join(SKILL_DIR, 'references/zh-guide.md'), 'utf-8');
+
+  // Keep SKILL.md concise via progressive disclosure
+  const skillLines = skillText.split('\n').length;
+  assert.ok(skillLines <= 260, `SKILL.md should stay concise (<= 260 lines), got ${skillLines}`);
+
+  // 1. CLI v1.4.0+ --markdown fallback + npm mirror fallback
+  assert.ok(skillText.includes('Unknown option: --markdown'));
+  assert.ok(skillText.includes('github:yiios/llm-api-purity-check'));
+  assert.ok(skillText.includes('--registry=https://registry.npmjs.org/'));
+  assert.ok(cliRef.includes('Unknown option: --markdown'));
+  assert.ok(cliRef.includes('request_error'));
+
+  // 2. Zero jq dependency in executable commands; uses zero-dependency node -e
+  assert.equal(/\|\s*jq\b/.test(skillText), false, 'SKILL.md must not pipe into jq');
+  assert.equal(/\|\s*jq\b/.test(apiRef), false, 'references/online-api.md must not pipe into jq');
+  assert.ok(skillText.includes('node -e'));
+  assert.ok(apiRef.includes('node -e'));
+
+  // 3. Non-Top-50 (#51-415+) lookup via /api/arena/site/<domain> + /directory/ fallback
+  assert.ok(skillText.includes('https://www.aiapipk.com/api/arena/site/<domain>'));
+  assert.ok(skillText.includes('https://www.aiapipk.com/directory/'));
+  assert.ok(apiRef.includes('/api/arena/site/'));
+  assert.ok(apiRef.includes('isCacheReadAssassin'));
+
+  // 4. Mode 2 secret hygiene (no curl -d plaintext apiKey, uses env var, polls 5s/180s, 429 fallback to Mode 1)
+  assert.ok(skillText.includes('curl -d'), 'SKILL.md should explicitly prohibit curl -d key exposure');
+  assert.ok(apiRef.includes('TEMP_DETECT_KEY'));
+  assert.ok(apiRef.includes('RATE_LIMITED_429'));
+  assert.ok(apiRef.includes('180_000'));
+  assert.ok(skillText.includes('180 seconds'));
+  assert.ok(skillText.includes('429'));
+
+  // 5. Kind-aware public report parsing (suite / fingerprint / iq) & svgPreview stripping
+  assert.ok(skillText.includes('delete d.record.svgPreview'));
+  assert.ok(skillText.includes('officialCompareLabel'));
+  assert.ok(apiRef.includes('runDots'));
+  assert.ok(apiRef.includes('fpScore'));
+
+  // 6. UX standards & friendly ZH confirmation wording
+  assert.ok(skillText.includes('## Response Format & UX Standards'));
+  assert.ok(zhRef.includes('不吓人') || zhRef.includes('友好'));
+});
+
+test('LICENSE is pure SPDX MIT text, NOTICE carries third-party attribution, and SECURITY.md documents key boundaries', () => {
+  const license = fs.readFileSync(path.join(ROOT, 'LICENSE'), 'utf-8');
+  const notice = fs.readFileSync(path.join(ROOT, 'NOTICE'), 'utf-8');
+  const security = fs.readFileSync(path.join(ROOT, 'SECURITY.md'), 'utf-8');
+
+  assert.ok(license.startsWith('MIT License\n'), 'LICENSE must begin with canonical MIT License header');
+  assert.equal(/Third-Party Notice/i.test(license), false, 'LICENSE must not embed Third-Party Notice (breaks GitHub SPDX MIT detection)');
+  assert.ok(license.trim().endsWith('SOFTWARE.'), 'LICENSE must end cleanly with standard MIT warranty clause');
+
+  assert.ok(notice.includes('xqy2006/ModelTrace'), 'NOTICE must credit xqy2006/ModelTrace');
+  assert.ok(notice.includes('kiss-kedaya/chanshui'), 'NOTICE must credit kiss-kedaya/chanshui');
+
+  assert.ok(security.includes('Mode 1'), 'SECURITY.md must describe Mode 1 local zero-upload');
+  assert.ok(security.includes('Mode 2'), 'SECURITY.md must describe Mode 2 explicit opt-in gates');
+  assert.ok(security.includes('security/advisories'), 'SECURITY.md must include vulnerability reporting URL');
 });
