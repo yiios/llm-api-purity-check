@@ -1,0 +1,39 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "aiapipk-skills",
+  "owner": {
+    "name": "AIAPIPK"
+  },
+  "metadata": {
+    "description": "Official AIAPIPK agent skill marketplace for local zero-upload LLM API relay auditing and zero-key provider intelligence.",
+    "version": "1.4.0"
+  },
+  "plugins": [
+    {
+      "name": "aiapipk-check",
+      "source": "./",
+      "description": "Three-tier LLM API relay audit skill: local zero-upload CLI (default), zero-key 412+ provider benchmark & verdict timeline lookup, and explicit opt-in AIAPIPK online full suite.",
+      "version": "1.4.0",
+      "author": {
+        "name": "AIAPIPK",
+        "url": "https://www.aiapipk.com/"
+      },
+      "homepage": "https://www.aiapipk.com/detect/",
+      "repository": "https://github.com/yiios/llm-api-purity-check",
+      "license": "MIT",
+      "category": "security",
+      "keywords": [
+        "llm",
+        "api-audit",
+        "prompt-injection",
+        "prompt-caching",
+        "model-fingerprinting",
+        "ai-relay",
+        "aiapipk"
+      ],
+      "skills": [
+        "./skills/aiapipk-check"
+      ]
+    }
+  ]
+}

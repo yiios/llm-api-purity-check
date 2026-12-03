@@ -127,27 +127,47 @@ You can also pass credentials via environment variables (`LLM_API_KEY`, `OPENAI_
 
 ---
 
-## One-Click Local Agent Skill (Zero Key Upload)
+## Cross-Platform Agent Skill (Three-Tier Security Architecture)
 
-Let **Claude Code**, **Cursor**, **Codex CLI**, or **Antigravity** audit your current relay configuration directly on your own machine via `npx llm-api-purity-check`—**your API key never leaves your machine and is never echoed in plain text**.
+Install the bundled [`aiapipk-check`](./skills/aiapipk-check/SKILL.md) skill into **Claude Code**, **Cursor**, **Codex CLI**, **Antigravity**, or any Agent Skills-compatible client. It enforces **three strict security tiers**:
 
-Install [`skills/aiapipk-check/SKILL.md`](./skills/aiapipk-check/SKILL.md) into your agent's skill directory:
+| Tier | Mode | Key Handling | What It Does |
+| :--- | :--- | :--- | :--- |
+| **Mode 1 (Default)** | **Local Zero-Upload CLI** | **Local only** (never uploaded, never echoed) | Runs `npx -y llm-api-purity-check` locally against your target endpoint (10s quick probe, full 5-check audit, `--verify-signature`, `--multimodal`, `--markdown`, `--json`). |
+| **Mode 2 (Explicit Opt-In)** | **AIAPIPK Online Full Suite** | **Browser-first**; API call strictly gated by 3 explicit checks (never reads local env/config keys) | Unlocks 4 online-only checks: Pelican/Zebra 2D SVG official side-by-side comparison, exact official Tokenizer recount, dual Candy + Dynamic anti-backtest guard, and de-identified public reports (`/detect/report/:jobId`). Also reads any pasted public report URL **without an API key**. |
+| **Mode 3 (Zero-Key)** | **Online Benchmark & Provider Lookup** | **Zero key required** (read-only `GET`) | Queries live liveness across 412+ providers, Top 50 official-price multipliers, latest 30 pricing changes (`benchmark-summary.json`), and per-domain historical verdict timelines (`/api/detect/site/:domain/timeline`). |
+
+### One-Command Installation
 
 ```bash
-# Antigravity (~/.agents/skills)
-mkdir -p ~/.agents/skills/aiapipk-check && curl -fsSL https://raw.githubusercontent.com/yiios/llm-api-purity-check/main/skills/aiapipk-check/SKILL.md -o ~/.agents/skills/aiapipk-check/SKILL.md
-
-# Claude Code (~/.claude/skills)
-mkdir -p ~/.claude/skills/aiapipk-check && curl -fsSL https://raw.githubusercontent.com/yiios/llm-api-purity-check/main/skills/aiapipk-check/SKILL.md -o ~/.claude/skills/aiapipk-check/SKILL.md
-
-# Cursor (~/.cursor/skills)
-mkdir -p ~/.cursor/skills/aiapipk-check && curl -fsSL https://raw.githubusercontent.com/yiios/llm-api-purity-check/main/skills/aiapipk-check/SKILL.md -o ~/.cursor/skills/aiapipk-check/SKILL.md
-
-# Codex CLI (~/.codex/skills)
-mkdir -p ~/.codex/skills/aiapipk-check && curl -fsSL https://raw.githubusercontent.com/yiios/llm-api-purity-check/main/skills/aiapipk-check/SKILL.md -o ~/.codex/skills/aiapipk-check/SKILL.md
+# Universal (skills.sh — auto-detects Claude Code, Cursor, Codex, Antigravity, etc.)
+npx skills add yiios/llm-api-purity-check
 ```
 
-Then simply ask your agent: *"Check whether my current API relay is clean / has prompt injection or model swap."*
+**Claude Code Plugin Marketplace** (via [`.claude-plugin/marketplace.json`](./.claude-plugin/marketplace.json)):
+
+```text
+/plugin marketplace add yiios/llm-api-purity-check
+/plugin install aiapipk-check@aiapipk-skills
+```
+
+**Manual installation** (for environments without `npx skills` — copy the entire `skills/aiapipk-check/` folder, including `references/`, into `~/.claude/skills/`, `~/.cursor/skills/`, `~/.codex/skills/`, or `~/.agents/skills/`):
+
+```bash
+# Example: quick single-file install for Antigravity (~/.agents/skills)
+mkdir -p ~/.agents/skills/aiapipk-check/references && \
+curl -fsSL https://raw.githubusercontent.com/yiios/llm-api-purity-check/main/skills/aiapipk-check/SKILL.md -o ~/.agents/skills/aiapipk-check/SKILL.md && \
+curl -fsSL https://raw.githubusercontent.com/yiios/llm-api-purity-check/main/skills/aiapipk-check/references/online-api.md -o ~/.agents/skills/aiapipk-check/references/online-api.md && \
+curl -fsSL https://raw.githubusercontent.com/yiios/llm-api-purity-check/main/skills/aiapipk-check/references/cli-and-interpretation.md -o ~/.agents/skills/aiapipk-check/references/cli-and-interpretation.md && \
+curl -fsSL https://raw.githubusercontent.com/yiios/llm-api-purity-check/main/skills/aiapipk-check/references/zh-guide.md -o ~/.agents/skills/aiapipk-check/references/zh-guide.md
+```
+
+Example prompts after installing:
+- *"Check whether my current API relay has prompt injection, broken Prompt Caching, or model swap."* (Mode 1 — Local Zero-Upload)
+- *"Is example-relay.com reliable? Which Claude/GPT relays have transparent pricing or changed prices recently?"* (Mode 3 — Zero-Key)
+- *"Summarize this AIAPIPK report: `https://www.aiapipk.com/detect/report/suite_...`"* (Mode 2 — Zero-Key Read-Only)
+
+For empirical findings from community relay audits, see the [2026 LLM API Relay Community Audit Report](https://www.aiapipk.com/guide/2026-llm-api-relay-community-audit-report/).
 
 ---
 

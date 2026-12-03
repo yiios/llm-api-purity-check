@@ -109,23 +109,47 @@ npx llm-api-purity-check --list-models
 
 ---
 
-## 一键安装到本地 Coding Agent（零传 Key 技能）
+## 跨端 Agent Skill 一键安装（三层安全分档架构）
 
-将本仓库内置的 [`skills/aiapipk-check/SKILL.md`](./skills/aiapipk-check/SKILL.md) 放入你的 Agent Skills 目录，即可直接在对话里说“帮我测一下当前 API 中转站有没有掺水/注入”，Agent 会在你的本机直接调用 `npx llm-api-purity-check`——**全程 API Key 零上传、不回显明文**：
+仓库内置跨生态标准化 [`aiapipk-check`](./skills/aiapipk-check/SKILL.md) Skill 与 Claude Code Plugin 清单（[`.claude-plugin/marketplace.json`](./.claude-plugin/marketplace.json)），原生兼容 **Claude Code**、**Cursor**、**Codex CLI**、**Antigravity** 及 `skills.sh` / SkillsMP / ClawHub，严格划分三层安全边界：
+
+| 安全档位 | 工作模式 | Key 安全边界 | 核心能力 |
+| :--- | :--- | :--- | :--- |
+| **Mode 1（默认）** | **本机零上传 CLI** | **仅本机直连目标站**，零上传、不回显明文 | 本机运行 `npx -y llm-api-purity-check`（10s 快检、全套 5 项、`--verify-signature`、`--multimodal`、`--markdown`、`--json`）。 |
+| **Mode 2（显式确认）** | **AIAPIPK 在线全面体检** | **默认优先引导浏览器 `/detect/`**；严禁读取本机环境变量/配置文件 Key 发往远端，仅在通过三重硬闸门后用临时 Key 调在线 API | 解锁在线独有 4 项高阶能力：鹈鹕/斑马 2D SVG 官图对照、精确官方 Tokenizer 输出复算、经典糖果 + 动态防背题双题防放水、去敏公开报告页 `/detect/report/:jobId`；同时支持**零 Key 只读解读**任意公开报告链接。 |
+| **Mode 3（零 Key）** | **在线榜单与站点历史核查** | **全程无需任何 Key**（纯只读 `GET`） | 直接读取 412+ 站存活与 Top 50 官价倍率/近 30 条调价异动（`benchmark-summary.json`）及单站历史实测热力时间线（`/api/detect/site/:domain/timeline`）。 |
+
+### 多端一键安装
 
 ```bash
-# Antigravity
-mkdir -p ~/.agents/skills/aiapipk-check && curl -fsSL https://raw.githubusercontent.com/yiios/llm-api-purity-check/main/skills/aiapipk-check/SKILL.md -o ~/.agents/skills/aiapipk-check/SKILL.md
-
-# Claude Code
-mkdir -p ~/.claude/skills/aiapipk-check && curl -fsSL https://raw.githubusercontent.com/yiios/llm-api-purity-check/main/skills/aiapipk-check/SKILL.md -o ~/.claude/skills/aiapipk-check/SKILL.md
-
-# Cursor
-mkdir -p ~/.cursor/skills/aiapipk-check && curl -fsSL https://raw.githubusercontent.com/yiios/llm-api-purity-check/main/skills/aiapipk-check/SKILL.md -o ~/.cursor/skills/aiapipk-check/SKILL.md
-
-# Codex CLI
-mkdir -p ~/.codex/skills/aiapipk-check && curl -fsSL https://raw.githubusercontent.com/yiios/llm-api-purity-check/main/skills/aiapipk-check/SKILL.md -o ~/.codex/skills/aiapipk-check/SKILL.md
+# 通用跨端安装（skills.sh — 自动适配 Claude Code / Cursor / Codex / Antigravity 等）
+npx skills add yiios/llm-api-purity-check
 ```
+
+**Claude Code 插件市场安装**：
+
+```text
+/plugin marketplace add yiios/llm-api-purity-check
+/plugin install aiapipk-check@aiapipk-skills
+```
+
+**手动目录安装**（可将 `skills/aiapipk-check/` 整个目录含 `references/` 复制到 `~/.claude/skills/`、`~/.cursor/skills/`、`~/.codex/skills/` 或 `~/.agents/skills/`）：
+
+```bash
+# 示例：安装到 Antigravity（其他客户端替换 ~/.agents/skills 为对应目录即可）
+mkdir -p ~/.agents/skills/aiapipk-check/references && \
+curl -fsSL https://raw.githubusercontent.com/yiios/llm-api-purity-check/main/skills/aiapipk-check/SKILL.md -o ~/.agents/skills/aiapipk-check/SKILL.md && \
+curl -fsSL https://raw.githubusercontent.com/yiios/llm-api-purity-check/main/skills/aiapipk-check/references/online-api.md -o ~/.agents/skills/aiapipk-check/references/online-api.md && \
+curl -fsSL https://raw.githubusercontent.com/yiios/llm-api-purity-check/main/skills/aiapipk-check/references/cli-and-interpretation.md -o ~/.agents/skills/aiapipk-check/references/cli-and-interpretation.md && \
+curl -fsSL https://raw.githubusercontent.com/yiios/llm-api-purity-check/main/skills/aiapipk-check/references/zh-guide.md -o ~/.agents/skills/aiapipk-check/references/zh-guide.md
+```
+
+安装后可直接向 Agent 提问：
+- *“帮我测一下当前 API 中转站有没有注入、换壳、降智或掉缓存。”*（Mode 1 本机零上传）
+- *“xxx.com 靠不靠谱？推荐几个便宜透明的 Claude/GPT 中转站，最近谁涨降价了？”*（Mode 3 零 Key）
+- *“帮我解读这份 AIAPIPK 检测报告：`https://www.aiapipk.com/detect/report/suite_...`”*（Mode 2 零 Key 只读）
+
+更多社区中转站实测方法与统计见 [2026 LLM API 中转站社区审计报告](https://www.aiapipk.com/guide/2026-llm-api-relay-community-audit-report/)。
 
 如果想先拉取源码逐行审计后再运行：
 
