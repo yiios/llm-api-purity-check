@@ -10,6 +10,10 @@ const SKILL_DIR = path.join(ROOT, 'skills/aiapipk-check');
 const SKILL_PATH = path.join(SKILL_DIR, 'SKILL.md');
 const PLUGIN_JSON_PATH = path.join(ROOT, '.claude-plugin/plugin.json');
 const MARKETPLACE_JSON_PATH = path.join(ROOT, '.claude-plugin/marketplace.json');
+const ROOT_PLUGIN_JSON_PATH = path.join(ROOT, 'plugin.json');
+const GITHUB_PLUGIN_JSON_PATH = path.join(ROOT, '.github/plugin/plugin.json');
+const CODEX_PLUGIN_JSON_PATH = path.join(ROOT, '.codex-plugin/plugin.json');
+const ICON_SVG_PATH = path.join(ROOT, 'assets/icon.svg');
 const PACKAGE_JSON_PATH = path.join(ROOT, 'package.json');
 
 function extractFrontmatter(md) {
@@ -202,6 +206,10 @@ test('all skill, manifest, and README files contain zero prohibited URL params a
     path.join(SKILL_DIR, 'references/zh-guide.md'),
     PLUGIN_JSON_PATH,
     MARKETPLACE_JSON_PATH,
+    ROOT_PLUGIN_JSON_PATH,
+    GITHUB_PLUGIN_JSON_PATH,
+    CODEX_PLUGIN_JSON_PATH,
+    ICON_SVG_PATH,
     path.join(ROOT, 'README.md'),
     path.join(ROOT, 'README_CN.md'),
     path.join(ROOT, 'SECURITY.md'),
@@ -312,4 +320,101 @@ test('LICENSE is pure SPDX MIT text, NOTICE carries third-party attribution, and
   assert.ok(security.includes('Mode 1'), 'SECURITY.md must describe Mode 1 local zero-upload');
   assert.ok(security.includes('Mode 2'), 'SECURITY.md must describe Mode 2 explicit opt-in gates');
   assert.ok(security.includes('security/advisories'), 'SECURITY.md must include vulnerability reporting URL');
+});
+
+test('root plugin.json satisfies Agent Plugins 1.0.0 schema for awesome-copilot and portable Codex discovery', () => {
+  const pkg = JSON.parse(fs.readFileSync(PACKAGE_JSON_PATH, 'utf-8'));
+  const rootPlugin = JSON.parse(fs.readFileSync(ROOT_PLUGIN_JSON_PATH, 'utf-8'));
+
+  assert.equal(rootPlugin.$schema, 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json');
+  assert.equal(rootPlugin.name, 'aiapipk-check');
+  assert.match(rootPlugin.name, /^(?!.*(?:--|\.\.))[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/);
+  assert.equal(rootPlugin.version, pkg.version);
+  assert.ok(typeof rootPlugin.description === 'string' && rootPlugin.description.length >= 40 && rootPlugin.description.length <= 500);
+  assert.deepEqual(rootPlugin.author, { name: 'yiios', url: 'https://github.com/yiios' });
+  assert.equal(rootPlugin.homepage, 'https://www.aiapipk.com/detect/');
+  assert.equal(rootPlugin.repository, 'https://github.com/yiios/llm-api-purity-check');
+  assert.equal(rootPlugin.license, 'MIT');
+
+  assert.ok(Array.isArray(rootPlugin.keywords) && rootPlugin.keywords.length >= 1 && rootPlugin.keywords.length <= 10);
+  for (const kw of rootPlugin.keywords) {
+    assert.match(kw, /^[a-z0-9-]+$/, `Invalid keyword: ${kw}`);
+    assert.ok(kw.length <= 30, `Keyword exceeds 30 chars: ${kw}`);
+  }
+
+  // Agent Plugins 1.0.0 strict additionalProperties: false at top-level (no top-level "skills" key)
+  const allowedTopLevel = new Set([
+    '$schema',
+    'name',
+    'version',
+    'description',
+    'author',
+    'homepage',
+    'repository',
+    'license',
+    'keywords',
+    'extensions',
+  ]);
+  for (const key of Object.keys(rootPlugin)) {
+    assert.ok(allowedTopLevel.has(key), `Disallowed top-level key in root plugin.json: ${key}`);
+  }
+
+  const openaiInterface = rootPlugin.extensions?.['com.openai']?.interface;
+  assert.ok(openaiInterface && typeof openaiInterface === 'object', 'root plugin.json must declare extensions["com.openai"].interface');
+  assert.ok(openaiInterface.displayName && openaiInterface.shortDescription);
+  assert.equal(openaiInterface.composerIcon, './assets/icon.svg');
+  assert.equal(openaiInterface.logo, './assets/icon.svg');
+});
+
+test('.github/plugin/plugin.json and .codex-plugin/plugin.json are valid, synced, and reference ./skills and ./assets/icon.svg', () => {
+  const pkg = JSON.parse(fs.readFileSync(PACKAGE_JSON_PATH, 'utf-8'));
+  const rootPlugin = JSON.parse(fs.readFileSync(ROOT_PLUGIN_JSON_PATH, 'utf-8'));
+  const githubPlugin = JSON.parse(fs.readFileSync(GITHUB_PLUGIN_JSON_PATH, 'utf-8'));
+  const codexPlugin = JSON.parse(fs.readFileSync(CODEX_PLUGIN_JSON_PATH, 'utf-8'));
+
+  for (const [label, manifest] of [
+    ['.github/plugin/plugin.json', githubPlugin],
+    ['.codex-plugin/plugin.json', codexPlugin],
+  ]) {
+    assert.equal(manifest.name, 'aiapipk-check', `${label} name mismatch`);
+    assert.equal(manifest.version, pkg.version, `${label} version must match package.json`);
+    assert.equal(manifest.license, 'MIT', `${label} license must be MIT`);
+    assert.equal(manifest.homepage, 'https://www.aiapipk.com/detect/', `${label} homepage mismatch`);
+    assert.equal(manifest.repository, 'https://github.com/yiios/llm-api-purity-check', `${label} repository mismatch`);
+    assert.equal(manifest.author?.name, 'yiios', `${label} author.name must be yiios`);
+    assert.equal(manifest.author?.url, 'https://github.com/yiios', `${label} author.url mismatch`);
+    assert.equal(manifest.author?.email, undefined, `${label} must not leak email`);
+  }
+
+  // .github/plugin/plugin.json points explicitly to ./skills/aiapipk-check
+  const ghSkills = Array.isArray(githubPlugin.skills) ? githubPlugin.skills : [githubPlugin.skills];
+  assert.ok(ghSkills.includes('./skills/aiapipk-check'), '.github/plugin/plugin.json must reference ./skills/aiapipk-check');
+  for (const relSkill of ghSkills) {
+    assert.ok(fs.existsSync(path.join(path.resolve(ROOT, relSkill), 'SKILL.md')));
+  }
+
+  // .codex-plugin/plugin.json uses string "./skills/" (required by awesome-codex-plugins generator) and full interface
+  assert.equal(codexPlugin.skills, './skills/');
+  assert.ok(fs.existsSync(path.join(path.resolve(ROOT, codexPlugin.skills), 'aiapipk-check/SKILL.md')));
+  assert.deepEqual(codexPlugin.interface, rootPlugin.extensions['com.openai'].interface);
+  assert.ok(codexPlugin.interface.displayName, 'codex interface.displayName is required');
+  assert.ok(codexPlugin.interface.shortDescription, 'codex interface.shortDescription is required');
+  assert.equal(codexPlugin.interface.composerIcon, './assets/icon.svg');
+});
+
+test('assets/icon.svg is a valid local vector SVG (<50KB, zero base64 raster, zero external links, zero placeholders)', () => {
+  assert.ok(fs.existsSync(ICON_SVG_PATH), 'assets/icon.svg must exist');
+  const raw = fs.readFileSync(ICON_SVG_PATH);
+  assert.ok(raw.length > 100 && raw.length <= 50 * 1024, `assets/icon.svg size out of bounds: ${raw.length} bytes`);
+
+  const svg = raw.toString('utf-8');
+  assert.match(svg, /^<svg\b[^>]*xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
+  assert.ok(svg.includes('viewBox="0 0 512 512"'), 'assets/icon.svg should declare 512x512 viewBox');
+  assert.ok(svg.trim().endsWith('</svg>'), 'assets/icon.svg must be complete XML');
+  assert.equal(/data:image\//i.test(svg), false, 'assets/icon.svg must not embed base64 raster images');
+  assert.equal(/TODO|PLACEHOLDER/i.test(svg), false, 'assets/icon.svg must not contain placeholder text');
+
+  // Ensure no external URLs other than the standard SVG XML namespace
+  const urls = extractUrls(svg).filter((u) => u !== 'http://www.w3.org/2000/svg');
+  assert.deepEqual(urls, [], `assets/icon.svg must not reference external URLs: ${urls.join(', ')}`);
 });

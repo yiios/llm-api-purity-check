@@ -6,14 +6,14 @@
   },
   "metadata": {
     "description": "Official AIAPIPK agent skill marketplace for local zero-upload LLM API relay auditing and zero-key provider intelligence.",
-    "version": "1.4.0"
+    "version": "1.4.1"
   },
   "plugins": [
     {
       "name": "aiapipk-check",
       "source": "./",
       "description": "Three-tier LLM API relay audit skill: local zero-upload CLI (default), zero-key 412+ provider benchmark & verdict timeline lookup, and explicit opt-in AIAPIPK online full suite.",
-      "version": "1.4.0",
+      "version": "1.4.1",
       "author": {
         "name": "AIAPIPK",
         "url": "https://www.aiapipk.com/"

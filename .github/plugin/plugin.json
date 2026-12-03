@@ -1,0 +1,25 @@
+{
+  "name": "aiapipk-check",
+  "version": "1.4.1",
+  "description": "Three-tier LLM API relay audit plugin: local zero-upload CLI (default) for prompt injection, model substitution, silent downgrade, and fake Prompt Caching; zero-key 412+ provider benchmark lookup; and explicit opt-in AIAPIPK online full suite.",
+  "author": {
+    "name": "yiios",
+    "url": "https://github.com/yiios"
+  },
+  "homepage": "https://www.aiapipk.com/detect/",
+  "repository": "https://github.com/yiios/llm-api-purity-check",
+  "license": "MIT",
+  "keywords": [
+    "llm",
+    "api-audit",
+    "prompt-injection",
+    "prompt-caching",
+    "model-fingerprinting",
+    "ai-relay",
+    "security",
+    "aiapipk"
+  ],
+  "skills": [
+    "./skills/aiapipk-check"
+  ]
+}

@@ -1,6 +1,6 @@
 {
   "name": "llm-api-purity-check",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Zero-dependency CLI to audit third-party LLM API proxies for hidden/conditional prompt injection, model substitution (1-355 numerical fingerprinting), downgrade, fake Prompt Caching, instruction/tools tampering, and output token inflation.",
   "type": "module",
   "bin": {

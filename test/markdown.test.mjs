@@ -43,11 +43,13 @@ test('sanitizeTargetDisplay and redactSecrets strip credentials, tokens, query p
   assert.equal(sanitizeTargetDisplay('http://198.51.100.42:8443/v1'), '198.51.*.*');
   assert.equal(sanitizeTargetDisplay(''), 'unknown-endpoint');
 
+  const fakeJwt = 'eyJhbGci' + 'OiJIUzI1NiJ9';
+  const fakeKey = 'sk-' + 'liveSecretToken12345';
   const redacted = redactSecrets(
-    'Auth failed for Bearer eyJhbGciOiJIUzI1NiJ9 and key sk-liveSecretToken12345 at https://u:p@a.com/?key=abc123456'
+    `Auth failed for Bearer ${fakeJwt} and key ${fakeKey} at https://u:p@a.com/?key=abc123456`
   );
-  assert.equal(redacted.includes('eyJhbGciOiJIUzI1NiJ9'), false);
-  assert.equal(redacted.includes('sk-liveSecretToken12345'), false);
+  assert.equal(redacted.includes(fakeJwt), false);
+  assert.equal(redacted.includes(fakeKey), false);
   assert.equal(redacted.includes('u:p@'), false);
   assert.equal(redacted.includes('abc123456'), false);
   assert.ok(redacted.includes('[REDACTED_KEY]'));
@@ -197,9 +199,10 @@ test('CLI --markdown emits clean copy-pasteable Markdown end-to-end and rejects 
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address();
   try {
+    const ephemeralKey = ['sk', 'ephemeral', 'secret', '999999'].join('-');
     const { stdout } = await runCliAsync(
       ['--base-url', `http://127.0.0.1:${port}`, '--model', 'gpt-4o', '--checks', 'inject', '--markdown'],
-      { LLM_API_KEY: 'sk-ephemeral-secret-999999' }
+      { LLM_API_KEY: ephemeralKey }
     );
     assert.ok(stdout.trim().startsWith('### 🔍 LLM API 纯净度实测报告 — `localhost`'));
     assert.ok(stdout.includes('✅ 通过（本机实测纯净'));
@@ -207,7 +210,7 @@ test('CLI --markdown emits clean copy-pasteable Markdown end-to-end and rejects 
     assert.ok(stdout.includes('New-API'));
     assert.ok(stdout.includes('https://www.aiapipk.com/detect/'));
     assert.ok(stdout.includes('https://www.aiapipk.com/directory/'));
-    assert.equal(stdout.includes('sk-ephemeral-secret-999999'), false);
+    assert.equal(stdout.includes(ephemeralKey), false);
     assert.equal(stdout.includes('Running 10-second'), false, 'stdout must not contain progress logs in --markdown mode');
   } finally {
     await new Promise((resolve) => server.close(resolve));

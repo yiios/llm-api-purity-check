@@ -1,6 +1,6 @@
 {
   "name": "aiapipk-check",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Three-tier LLM API relay audit skill: local zero-upload CLI (default), zero-key 412+ provider benchmark & verdict timeline lookup, and explicit opt-in AIAPIPK online full suite.",
   "author": {
     "name": "AIAPIPK",

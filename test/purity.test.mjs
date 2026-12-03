@@ -616,7 +616,7 @@ test('structured HTTP error classification distinguishes auth, model, quota, rat
     assert.equal(calls, 1, 'model_not_found 400 should not trigger param retry loop');
 
     // Verify 401 error body containing echoed API key is redacted in thrown Error message
-    const secretKey = 'sk-supersecretkey987654321';
+    const secretKey = 'sk-' + 'supersecretkey987654321';
     globalThis.fetch = async () =>
       new Response(
         JSON.stringify({ error: { message: `Invalid API key provided: ${secretKey} (Bearer ${secretKey})` } }),

@@ -67,23 +67,25 @@ Obtain `--base-url` and `--model` (append `--protocol openai-responses` for `/v1
 ### Step 2 — Run Tiered Local Probes (Lowest Cost First)
 
 ```bash
+# Set LLM_API_KEY in the child process environment (temporary revocable test key; never hardcode in files)
+
 # 1. 10-second quick check (~sub-cent): A/B/C single-char prompt-injection + streaming/16-channel check
-LLM_API_KEY="$TARGET_KEY" npx -y llm-api-purity-check \
+npx -y llm-api-purity-check \
   --base-url "$TARGET_BASE_URL" --model "$TARGET_MODEL" \
   --checks inject,stream --json
 
 # 2. Full 5-check local audit: inject + stream/billing + 2-round Prompt Caching + logic + 38-model fingerprint
-LLM_API_KEY="$TARGET_KEY" npx -y llm-api-purity-check \
+npx -y llm-api-purity-check \
   --base-url "$TARGET_BASE_URL" --model "$TARGET_MODEL" \
   --checks inject,stream,cache,logic,fingerprint --rounds 3 --json
 
 # 3. Advanced opt-in checks: Anthropic Thinking signature roundtrip + 4-color 64x64 PNG multimodal vision
-LLM_API_KEY="$TARGET_KEY" npx -y llm-api-purity-check \
+npx -y llm-api-purity-check \
   --base-url "$TARGET_BASE_URL" --model "$TARGET_MODEL" \
   --verify-signature --multimodal --json
 
 # 4. Secret-redacted Markdown report card (CLI v1.4.0+, mutually exclusive with --json)
-LLM_API_KEY="$TARGET_KEY" npx -y llm-api-purity-check \
+npx -y llm-api-purity-check \
   --base-url "$TARGET_BASE_URL" --model "$TARGET_MODEL" \
   --checks inject,stream,cache --markdown
 

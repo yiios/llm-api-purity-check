@@ -27,15 +27,15 @@ Detailed flag reference, version/registry troubleshooting, and interpretation ru
 1. **`--markdown` fails with `Fatal: Unknown option: --markdown`**:
    - Cause: The npm registry (or local `npx` cache) resolved `llm-api-purity-check@1.3.0`, whereas `--markdown` was added in **`v1.4.0`**.
    - **Recommended fallback A (fastest, works on `1.3.0` and `1.4.0+`)**: Re-run with `--json` and render the exact secret-redacted Markdown card yourself using the template at the bottom of this file.
-   - **Recommended fallback B**: Run directly from GitHub (`v1.4.0+`):
+   - **Recommended fallback B**: Run directly from GitHub (`v1.4.0+`, with `LLM_API_KEY` set in the child process environment):
      ```bash
-     LLM_API_KEY="$TARGET_KEY" npx -y github:yiios/llm-api-purity-check \
+     npx -y github:yiios/llm-api-purity-check \
        --base-url "$TARGET_BASE_URL" --model "$TARGET_MODEL" --checks inject,stream,cache --markdown
      ```
 2. **Corporate or China npm mirror stalls / returns `E401` / `E404` / `ETIMEDOUT`**:
-   - Retry against the public npm registry explicitly:
+   - Retry against the public npm registry explicitly (with `LLM_API_KEY` in the child process environment):
      ```bash
-     LLM_API_KEY="$TARGET_KEY" npx --registry=https://registry.npmjs.org/ -y llm-api-purity-check \
+     npx --registry=https://registry.npmjs.org/ -y llm-api-purity-check \
        --base-url "$TARGET_BASE_URL" --model "$TARGET_MODEL" --checks inject,stream --json
      ```
    - Or run directly via `npx -y github:yiios/llm-api-purity-check ...`.
